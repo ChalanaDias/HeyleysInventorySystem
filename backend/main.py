@@ -1,13 +1,61 @@
-# backend/main.py
-from fastapi import FastAPI, Depends, HTTPException
+#HAYLEYS CONSUMER
+#INVENTORY MANAGEMENT SYSTEM
+#Main FastAPI Application
+#Database: Supabase PostgreSQL
+#ORM: SQLAlchemy
+
+
+#1. IMPORT REQUIRED LIBRARIES
+
+
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
+
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from database import get_db
 
-app = FastAPI(title="Hayleys StockPulse IMS API")
+# Import database connection and session
+from database import get_db, engine
 
-# Allow requests from the React Vite frontend (http://localhost:5173)
+# Import the shared SQLAlchemy Base
+from models.base import Base
+
+# Import all model files
+# This registers all model classes with SQLAlchemy
+import models
+
+
+#2. CREATE DATABASE TABLES
+# SQLAlchemy creates the tables defined in the models
+# inside the connected Supabase PostgreSQL database.
+# IMPORTANT:
+# This creates missing tables only.
+# It does not modify existing tables or update their columns.
+
+try:
+    Base.metadata.create_all(bind=engine)
+
+    print("Database tables checked successfully.")
+
+except Exception as error:
+    print("Database table creation failed.")
+    print(f"Error: {error}")
+
+
+#3. CREATE FASTAPI APPLICATION
+
+
+app = FastAPI(
+    title="Hayleys Consumer Inventory Management System",
+    description="Backend API for the Hayleys Consumer Inventory Management System",
+    version="1.0.0"
+)
+
+
+#4. CONFIGURE CORS
+# Allows the React frontend to communicate with FastAPI.
+# For production, replace "*" with your frontend URL.
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -16,20 +64,44 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+#5. ROOT ENDPOINT
+
 @app.get("/")
 def root():
-    return {"message": "Hayleys StockPulse IMS Backend is running!"}
 
-# Endpoint to test if FastAPI is connected to Supabase PostgreSQL
+    return {
+        "message": "Hayleys Consumer Inventory Management System API is running",
+        "status": "success"
+    }
+
+
+#6. DATABASE HEALTH CHECK
+
+
 @app.get("/api/health")
-def check_db_health(db: Session = Depends(get_db)):
+def health_check(db: Session = Depends(get_db)):
+
     try:
-        result = db.execute(text("SELECT current_database(), current_timestamp;"))
-        row = result.fetchone()
+
+        # Check the PostgreSQL database connection
+        result = db.execute(
+            text("SELECT current_database(), current_timestamp")
+        )
+
+        database_info = result.fetchone()
+
         return {
-            "status": "Connected",
-            "database": row[0],
-            "server_time": str(row[1])
+            "status": "success",
+            "message": "Supabase PostgreSQL connection is successful",
+            "database": database_info[0],
+            "server_time": str(database_info[1])
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database connection error: {str(e)}")
+
+    except Exception as error:
+
+        return {
+            "status": "error",
+            "message": "Database connection failed",
+            "details": str(error)
+        }
