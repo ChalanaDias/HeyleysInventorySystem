@@ -10,8 +10,9 @@
 #28. sales_returns
 #29. sales_return_items
 
+
 from sqlalchemy import (
-    Integer, String, Text, Date, Numeric,
+    Integer, String, Text, Date, DateTime, Numeric,
     ForeignKey, CheckConstraint, Index, func
 )
 from sqlalchemy.orm import Mapped, mapped_column
