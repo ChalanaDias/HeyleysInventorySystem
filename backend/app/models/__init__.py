@@ -8,10 +8,10 @@ from .inventory import *
 from .purchasing import *
 from .sales import *
 from .invoicing import *
-from models.base import Base
+from HeyleysInventorySystem.backend.app.models.base import Base
 
 #Security and administration models
-from models.security import (
+from HeyleysInventorySystem.backend.app.models.security import (
     Role,
     User,
     Permission,
@@ -23,7 +23,7 @@ from models.security import (
 )
 
 #Product and warehouse models
-from models.product import (
+from HeyleysInventorySystem.backend.app.models.product import (
     ProductCategory,
     UnitOfMeasure,
     Product,
@@ -32,14 +32,14 @@ from models.product import (
 )
 
 #Inventory models
-from models.inventory import (
+from HeyleysInventorySystem.backend.app.models.inventory import (
     InventoryBalance,
     StockMovement,
     ReorderAlert
 )
 
 #Purchasing models
-from models.purchasing import (
+from HeyleysInventorySystem.backend.app.models.purchasing import (
     Supplier,
     PurchaseOrder,
     PurchaseOrderItem,
@@ -48,7 +48,7 @@ from models.purchasing import (
 )
 
 #Sales models
-from models.sales import (
+from HeyleysInventorySystem.backend.app.models.sales import (
     Customer,
     SalesOrder,
     SalesOrderItem,
@@ -60,7 +60,7 @@ from models.sales import (
 )
 
 #Invoicing models
-from models.invoicing import (
+from HeyleysInventorySystem.backend.app.models.invoicing import (
     Invoice,
     InvoiceItem
 )
