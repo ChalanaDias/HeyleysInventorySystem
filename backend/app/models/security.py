@@ -17,7 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from models.base import Base, TimestampMixin, ActiveMixin
+from HeyleysInventorySystem.backend.app.models.base import Base, TimestampMixin, ActiveMixin
 
 
 

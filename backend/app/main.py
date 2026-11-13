@@ -15,14 +15,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 # Import database connection and session
-from database import get_db, engine
+from HeyleysInventorySystem.backend.app.db.database import get_db, engine
 
 # Import the shared SQLAlchemy Base
-from models.base import Base
+from HeyleysInventorySystem.backend.app.models.base import Base
 
 # Import all model files
 # This registers all model classes with SQLAlchemy
-import models
+import HeyleysInventorySystem.backend.app.models as models
 
 
 #2. CREATE DATABASE TABLES
