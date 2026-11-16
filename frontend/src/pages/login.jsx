@@ -1,6 +1,10 @@
-
+// frontend/src/pages/login.jsx
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import { setCredentials } from '../store/slices/authSlice';
+
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const features = [
   {
@@ -79,14 +83,16 @@ function Icon({ name, size = 18 }) {
 
 export default function Login() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+
   const [mode, setMode] = useState('signin');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('admin@hayleys.com');
+  const [password, setPassword] = useState('Admin@123');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (!email.trim() || !password) {
@@ -94,18 +100,54 @@ export default function Login() {
       return;
     }
 
+    if (mode === 'signup') {
+      navigate('/signup');
+      return;
+    }
+
     setLoading(true);
     setNotice('');
 
-    window.setTimeout(() => {
-      setLoading(false);
+    try {
+      // Authenticate against FastAPI backend endpoint
+      const response = await fetch(`${API_BASE}/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
 
-      if (mode === 'signup') {
-        setNotice('Demo only: Account registration requires IT administrator approval. No request was sent.');
-      } else {
-        navigate('/inventory');
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Invalid email or password.');
       }
-    }, 600);
+
+      // Save authenticated user profile and JWT token in Redux store
+      dispatch(
+        setCredentials({
+          token: data.access_token,
+          user: {
+            userId: data.user.user_id,
+            fullName: data.user.full_name,
+            email: data.user.email,
+            phone: data.user.phone,
+            isActive: data.user.is_active,
+            roleId: data.user.role_id,
+            role: data.user.role_name,
+            permissions: data.user.permissions || [],
+          },
+        })
+      );
+
+      navigate('/inventory');
+    } catch (error) {
+      setNotice(error.message || 'Unable to connect to authentication server.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   const inputWrap =
@@ -168,7 +210,7 @@ export default function Login() {
                   StockPulse IMS
                 </span>
                 <p className="text-[10px] font-bold text-emerald-300/60 uppercase tracking-[.14em] mt-1.5">
-                  Hayleys Consumer Supply Chain & Distribution
+                  Hayleys Consumer Supply Chain &amp; Distribution
                 </p>
               </div>
             </div>
@@ -176,7 +218,7 @@ export default function Login() {
             <div>
               <span className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#052e20]/80 border border-[#124f3a] text-emerald-300 text-[11px] font-bold tracking-wider">
                 <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-                ENTERPRISE LOGIN • DEMO
+                ENTERPRISE LOGIN • SUPABASE AUTH &amp; RBAC
               </span>
             </div>
 
@@ -184,7 +226,7 @@ export default function Login() {
               <h1 className="text-3xl sm:text-4xl xl:text-[46px] font-extrabold text-white tracking-tight leading-[1.15]">
                 Next-Generation
                 <br />
-                Inventory Intelligence & AI
+                Inventory Intelligence &amp; AI
                 <br />
                 Demand Forecasting.
               </h1>
@@ -232,7 +274,7 @@ export default function Login() {
                 <button
                   type="button"
                   className={tab(mode === 'signup')}
-                  onClick={() => setMode('signup')}
+                  onClick={() => navigate('/signup')}
                 >
                   Sign Up
                 </button>
@@ -247,7 +289,7 @@ export default function Login() {
                       type="email"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
-                      placeholder="name@hayleys.com"
+                      placeholder="admin@hayleys.com"
                       className="w-full bg-transparent px-2 py-3 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                     />
                   </div>
@@ -286,7 +328,7 @@ export default function Login() {
                 </div>
 
                 {notice && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 font-medium">
                     {notice}
                   </div>
                 )}
@@ -296,14 +338,18 @@ export default function Login() {
                   disabled={loading}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#054332] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#0a5a43] disabled:cursor-not-allowed disabled:bg-[#1d4d40]"
                 >
-                  {loading ? 'Please wait...' : mode === 'signup' ? 'Create account' : 'Sign In'}
+                  {loading ? 'Authenticating...' : 'Sign In'}
                   {!loading && <Icon name="arrow" size={18} />}
                 </button>
               </form>
 
               <p className="mt-6 text-center text-sm text-slate-600">
                 Need access for a new warehouse or field team?{' '}
-                <button type="button" className="font-semibold text-emerald-700 hover:text-emerald-800">
+                <button
+                  type="button"
+                  onClick={() => navigate('/user-roles')}
+                  className="font-semibold text-emerald-700 hover:text-emerald-800"
+                >
                   Contact IT admin
                 </button>
               </p>

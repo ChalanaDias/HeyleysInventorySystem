@@ -1,4 +1,8 @@
+// frontend/src/pages/Inventory.jsx
 import React, { useState, useEffect } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { Can, hasPermission } from '../utils/permissions';
+import { fetchInventory, addSkuLocal, adjustStockLocal } from '../store/slices/inventorySlice';
 import AddSKU from '../components/forms/AddSKU.jsx';
 import BatchAdjustStock from '../components/forms/BatchAdjustStock.jsx';
 
@@ -11,7 +15,7 @@ const SVG = {
   Box: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>,
   Money: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2"></circle><path d="M6 12h.01M18 12h.01"></path></svg>,
   Cart: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>,
-  Hammer: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.3 1.5 1.5 2.5"></path><path d="M9 18h6"></path><path d="M10 22h4"></path></svg>, // Actually it's more like a gavel in the image, but this works
+  Hammer: () => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.3 1.5 1.5 2.5"></path><path d="M9 18h6"></path><path d="M10 22h4"></path></svg>,
   Barcode: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 5v14M8 5v14M12 5v14M17 5v14M21 5v14"></path></svg>,
   MapPin: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>,
   Activity: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>,
@@ -25,55 +29,31 @@ const SVG = {
 };
 
 export default function Inventory() {
-  const [skuData, setSkuData] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isBackendConnected, setIsBackendConnected] = useState(false);
+  const dispatch = useDispatch();
+
+  // Read inventory data and connection status from global Redux store
+  const { items: skuData, loading: isLoading, isBackendConnected } = useSelector(
+    (state) => state.inventory
+  );
+  const { user, activeHub } = useSelector((state) => state.auth);
+
+  // Local UI state for search, filtering, and modals
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedBrand, setSelectedBrand] = useState('All');
   const [isAddSkuOpen, setIsAddSkuOpen] = useState(false);
   const [isAdjustOpen, setIsAdjustOpen] = useState(false);
 
-  // Fetch items from backend on component mount
+  // Fetch inventory items via Redux thunk on component mount
   useEffect(() => {
-    let isMounted = true;
-    const fetchInventory = async () => {
-      try {
-        setIsLoading(true);
-        // Supports Vite environment variable or defaults to common backend port
-        const apiUrl = import.meta.env?.VITE_API_BASE_URL 
-          ? `${import.meta.env.VITE_API_BASE_URL}/inventory` 
-          : 'http://localhost:5000/api/inventory';
+    if (hasPermission(user, 'inventory:view')) {
+      dispatch(fetchInventory());
+    }
+  }, [dispatch, user]);
 
-        const response = await fetch(apiUrl);
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-        const data = await response.json();
-        
-        // If data is an array or has an items array
-        const items = Array.isArray(data) ? data : (data.items || data.data || []);
-        if (isMounted && Array.isArray(items)) {
-          setSkuData(items);
-          setIsBackendConnected(true);
-        }
-      } catch (err) {
-        console.warn('Backend not reachable or error fetching inventory:', err.message);
-        if (isMounted) {
-          setIsBackendConnected(false);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-
-    fetchInventory();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  // Completely hide Inventory page content if user does not have 'inventory:view' permission
+  if (!hasPermission(user, 'inventory:view')) {
+    return null;
+  }
 
   // Compute available brand categories dynamically
   const brandsList = ['All', ...Array.from(new Set(skuData.map((item) => item.brand).filter(Boolean)))];
@@ -128,7 +108,7 @@ export default function Inventory() {
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-3">
               <span className="text-xs font-bold text-[#006241] bg-[#eef6f1] px-2 py-1 rounded border border-[#bce3d0] tracking-wider uppercase">
-                Hayleys Hub A Master Stock
+                {activeHub?.name || 'Hayleys Hub A'} Master Stock
               </span>
               <div className="flex items-center gap-1.5">
                 <div className={`w-1.5 h-1.5 rounded-full ${isBackendConnected ? 'bg-[#00c993]' : 'bg-amber-400'}`}></div>
@@ -141,27 +121,37 @@ export default function Inventory() {
                 </span>
               </div>
             </div>
-            <h1 className="text-3xl font-bold text-[#10251d]">Inventory Catalog & SKU Management</h1>
+            <h1 className="text-3xl font-bold text-[#10251d]">Inventory Catalog &amp; SKU Management</h1>
             <p className="text-gray-500 text-sm max-w-3xl">
               Complete directory of active SKUs, bin locations, batch lots, and stock health thresholds across Hayleys Central Distribution Hub A.
             </p>
           </div>
+
+          {/* Action Buttons - Strictly hidden unless user has specific permission */}
           <div className="flex items-center gap-3">
-            <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-md text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50">
-              <SVG.ExternalLink /> Export Registry <SVG.ChevronDown />
-            </button>
-            <button 
-              onClick={() => setIsAdjustOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-[#eef7f2] border border-[#bce3d0] rounded-md text-sm font-semibold text-[#0d5236] shadow-sm hover:bg-[#d1f0e4]"
-            >
-              <SVG.Filter /> Batch Adjust Stock
-            </button>
-            <button 
-              onClick={() => setIsAddSkuOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-[#006241] rounded-md text-sm font-semibold text-white shadow-sm hover:bg-[#004e34]"
-            >
-              <SVG.Plus /> Add New SKU
-            </button>
+            <Can permission="inventory:export">
+              <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-md text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50">
+                <SVG.ExternalLink /> Export Registry <SVG.ChevronDown />
+              </button>
+            </Can>
+
+            <Can permission="inventory:adjust">
+              <button 
+                onClick={() => setIsAdjustOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-[#eef7f2] border border-[#bce3d0] rounded-md text-sm font-semibold text-[#0d5236] shadow-sm hover:bg-[#d1f0e4]"
+              >
+                <SVG.Filter /> Batch Adjust Stock
+              </button>
+            </Can>
+
+            <Can permission="inventory:create">
+              <button 
+                onClick={() => setIsAddSkuOpen(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-[#006241] rounded-md text-sm font-semibold text-white shadow-sm hover:bg-[#004e34]"
+              >
+                <SVG.Plus /> Add New SKU
+              </button>
+            </Can>
           </div>
         </div>
 
@@ -211,7 +201,9 @@ export default function Inventory() {
               </div>
               <div className="flex items-center justify-between mt-2">
                 <span className="text-xs font-bold text-red-600">! PO Pending for 8</span>
-                <a href="#" className="text-xs font-bold text-[#006241] hover:underline">Review POs</a>
+                <Can permission="po:view">
+                  <a href="/purchase-orders" className="text-xs font-bold text-[#006241] hover:underline">Review POs</a>
+                </Can>
               </div>
             </div>
             <div className="w-10 h-10 rounded bg-red-50 text-red-500 flex items-center justify-center">
@@ -295,15 +287,17 @@ export default function Inventory() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#eef7f2] text-[#0d5236] text-[10px] uppercase tracking-wider font-bold border-b border-gray-200">
-                <th className="px-4 py-3">SKU Identification & Barcode</th>
-                <th className="px-4 py-3">Brand / Category & Bin Location</th>
+                <th className="px-4 py-3">SKU Identification &amp; Barcode</th>
+                <th className="px-4 py-3">Brand / Category &amp; Bin Location</th>
                 <th className="px-4 py-3 w-48">Stock Available</th>
                 <th className="px-4 py-3 text-right">Wholesale Price (Rs.)</th>
                 <th className="px-4 py-3 text-right">Retail Price (Rs.)</th>
                 <th className="px-4 py-3 text-right">Valuation (Rs.)</th>
-                <th className="px-4 py-3">Reorder & Health</th>
-                <th className="px-4 py-3">Batch & Expiry</th>
-                <th className="px-4 py-3 text-center">Actions</th>
+                <th className="px-4 py-3">Reorder &amp; Health</th>
+                <th className="px-4 py-3">Batch &amp; Expiry</th>
+                <Can permission="inventory:edit">
+                  <th className="px-4 py-3 text-center">Actions</th>
+                </Can>
               </tr>
             </thead>
             <tbody className="text-sm divide-y divide-gray-100">
@@ -319,7 +313,7 @@ export default function Inventory() {
               ) : filteredData.length === 0 ? (
                 <tr>
                   <td colSpan="9" className="px-4 py-8 text-center text-gray-500 font-medium">
-                    No items found matching "{searchTerm}" {selectedBrand !== 'All' ? `in ${selectedBrand}` : ''}.
+                    No items found matching &quot;{searchTerm}&quot; {selectedBrand !== 'All' ? `in ${selectedBrand}` : ''}.
                   </td>
                 </tr>
               ) : (
@@ -411,16 +405,18 @@ export default function Inventory() {
                           {item.status && <span className="text-[10px] text-gray-400">({item.status})</span>}
                         </div>
                       </td>
-                      <td className="px-4 py-4">
-                        <div className="flex items-center justify-center gap-2">
-                          <button className="flex items-center gap-1 px-2 py-1 bg-[#eef7f2] text-[#0d5236] rounded text-xs font-bold border border-[#bce3d0] hover:bg-[#d1f0e4]">
-                            <SVG.Edit /> Edit
-                          </button>
-                          <button className="p-1 text-gray-400 hover:text-gray-600 bg-gray-50 border border-gray-200 rounded">
-                            <SVG.ExternalLink />
-                          </button>
-                        </div>
-                      </td>
+                      <Can permission="inventory:edit">
+                        <td className="px-4 py-4">
+                          <div className="flex items-center justify-center gap-2">
+                            <button className="flex items-center gap-1 px-2 py-1 bg-[#eef7f2] text-[#0d5236] rounded text-xs font-bold border border-[#bce3d0] hover:bg-[#d1f0e4]">
+                              <SVG.Edit /> Edit
+                            </button>
+                            <button className="p-1 text-gray-400 hover:text-gray-600 bg-gray-50 border border-gray-200 rounded">
+                              <SVG.ExternalLink />
+                            </button>
+                          </div>
+                        </td>
+                      </Can>
                     </tr>
                   );
                 })
@@ -515,29 +511,23 @@ export default function Inventory() {
       </div>
 
       {/* Modal Forms */}
-      {isAddSkuOpen && (
-        <AddSKU
-          onClose={() => setIsAddSkuOpen(false)}
-          onSkuAdded={(newSku) => setSkuData((prev) => [newSku, ...prev])}
-        />
-      )}
-      {isAdjustOpen && (
-        <BatchAdjustStock
-          items={skuData}
-          onClose={() => setIsAdjustOpen(false)}
-          onAdjusted={(skuId, delta) => {
-            setSkuData((prev) =>
-              prev.map((item) => {
-                if (item.id === skuId) {
-                  const newAvail = Math.max(0, (item.avail || 0) + delta);
-                  return { ...item, avail: newAvail };
-                }
-                return item;
-              })
-            );
-          }}
-        />
-      )}
+      <Can permission="inventory:create">
+        {isAddSkuOpen && (
+          <AddSKU
+            onClose={() => setIsAddSkuOpen(false)}
+            onSkuAdded={(newSku) => dispatch(addSkuLocal(newSku))}
+          />
+        )}
+      </Can>
+      <Can permission="inventory:adjust">
+        {isAdjustOpen && (
+          <BatchAdjustStock
+            items={skuData}
+            onClose={() => setIsAdjustOpen(false)}
+            onAdjusted={(skuId, delta) => dispatch(adjustStockLocal({ skuId, delta }))}
+          />
+        )}
+      </Can>
     </div>
   );
 }
