@@ -1,736 +1,824 @@
-import React, { useState, useEffect } from 'react';
+// frontend/src/pages/PurchaseOrder.jsx
+import React, { useEffect, useState } from 'react';
+import { useSelector } from 'react-redux';
+import { Can, hasPermission } from '../utils/permissions';
 import CreatePO from '../components/forms/CreatePO.jsx';
 
-const SVG = {
-  Search: () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="11" cy="11" r="8"></circle>
-      <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-    </svg>
-  ),
-  Plus: () => (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="12" y1="5" x2="12" y2="19"></line>
-      <line x1="5" y1="12" x2="19" y2="12"></line>
-    </svg>
-  ),
-  Box: () => (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
-      <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
-      <line x1="12" y1="22.08" x2="12" y2="12"></line>
-    </svg>
-  ),
-  Clock: () => (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10"></circle>
-      <polyline points="12 6 12 12 16 14"></polyline>
-    </svg>
-  ),
-  Truck: () => (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="1" y="3" width="15" height="13"></rect>
-      <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
-      <circle cx="5.5" cy="18.5" r="2.5"></circle>
-      <circle cx="18.5" cy="18.5" r="2.5"></circle>
-    </svg>
-  ),
-  Gauge: () => (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2v4M4.93 4.93l2.83 2.83M2 12h4M4.93 19.07l2.83-2.83M12 22v-4M19.07 19.07l-2.83-2.83M22 12h-4M19.07 4.93l-2.83 2.83"></path>
-    </svg>
-  ),
-  ChevronDown: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="6 9 12 15 18 9"></polyline>
-    </svg>
-  ),
-  Calendar: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-      <line x1="16" y1="2" x2="16" y2="6"></line>
-      <line x1="8" y1="2" x2="8" y2="6"></line>
-      <line x1="3" y1="10" x2="21" y2="10"></line>
-    </svg>
-  ),
-  Download: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-      <polyline points="7 10 12 15 17 10"></polyline>
-      <line x1="12" y1="15" x2="12" y2="3"></line>
-    </svg>
-  ),
-  FileText: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-      <polyline points="14 2 14 8 20 8"></polyline>
-      <line x1="16" y1="13" x2="8" y2="13"></line>
-      <line x1="16" y1="17" x2="8" y2="17"></line>
-      <polyline points="10 9 9 9 8 9"></polyline>
-    </svg>
-  ),
-  Barcode: () => (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 5v14M8 5v14M12 5v14M17 5v14M21 5v14"></path>
-    </svg>
-  ),
-  ExternalLink: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-      <polyline points="15 3 21 3 21 9"></polyline>
-      <line x1="10" y1="14" x2="21" y2="3"></line>
-    </svg>
-  ),
-  Check: () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="20 6 9 17 4 12"></polyline>
-    </svg>
-  ),
-  AuditIcon: () => (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-      <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
-      <path d="m9 14 2 2 4-4"></path>
-    </svg>
-  )
-};
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+
+const STATUS_TABS = ['ALL', 'PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'];
+
+function getStatusBadge(status) {
+  const s = (status || 'PENDING').toUpperCase();
+  if (s === 'RECEIVED') return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+  if (s === 'PARTIALLY_RECEIVED') return 'bg-amber-100 text-amber-800 border-amber-200';
+  if (s === 'APPROVED') return 'bg-sky-100 text-sky-800 border-sky-200';
+  if (s === 'CANCELLED') return 'bg-red-100 text-red-700 border-red-200';
+  return 'bg-slate-100 text-slate-700 border-slate-200';
+}
 
 export default function PurchaseOrder() {
-  const [orders, setOrders] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isBackendConnected, setIsBackendConnected] = useState(false);
-  const [activeTab, setActiveTab] = useState('All');
+  const { token, user } = useSelector((state) => state.auth);
+
+  const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'grns'
+  const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [grnRecords, setGrnRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSupplier, setSelectedSupplier] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [expandedPoId, setExpandedPoId] = useState(null);
+
+  const [notice, setNotice] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Create / Edit PO Modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingPo, setEditingPo] = useState(null);
 
-  // Connect to backend API when available
-  useEffect(() => {
-    let isMounted = true;
-    const fetchPurchaseOrders = async () => {
-      try {
-        setIsLoading(true);
-        const apiUrl = import.meta.env?.VITE_API_BASE_URL 
-          ? `${import.meta.env.VITE_API_BASE_URL}/purchase-orders` 
-          : 'http://localhost:5000/api/purchase-orders';
+  // Warehouse Receiving (GRN) Modal state
+  const [receivingPo, setReceivingPo] = useState(null);
+  const [receiveLines, setReceiveLines] = useState([]);
+  const [receiveNotes, setReceiveNotes] = useState('');
+  const [receivingSubmitting, setReceivingSubmitting] = useState(false);
 
-        const response = await fetch(apiUrl);
-        if (!response.ok) {
-          throw new Error(`HTTP error ${response.status}`);
-        }
-        const data = await response.json();
-        const items = Array.isArray(data) ? data : (data.orders || data.items || data.data || []);
-        if (isMounted && Array.isArray(items)) {
-          setOrders(items);
-          setIsBackendConnected(true);
-        }
-      } catch (err) {
-        console.warn('Backend not reachable or error fetching purchase orders:', err.message);
-        if (isMounted) {
-          setIsBackendConnected(false);
-        }
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
+  const canViewPo = hasPermission(user, 'po:view');
+  const canViewGrn = hasPermission(user, ['grn:view', 'grn:receive']);
+
+  const authHeaders = React.useMemo(
+    () => ({
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }),
+    [token]
+  );
+
+  // Fetch Purchase Orders from backend
+  async function loadPurchaseOrders() {
+    if (!canViewPo) return;
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.append('search', searchQuery.trim());
+      if (statusFilter !== 'ALL') params.append('status', statusFilter);
+
+      const queryString = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`${API_BASE}/v1/purchase-orders${queryString}`, {
+        headers: authHeaders,
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || 'Failed to load purchase orders.');
       }
-    };
 
-    fetchPurchaseOrders();
+      const data = await res.json();
+      setPurchaseOrders(data);
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  // Fetch Goods Received Notes (GRN) history
+  async function loadGrns() {
+    if (!canViewGrn) return;
+    try {
+      const res = await fetch(`${API_BASE}/v1/receiving/grns`, {
+        headers: authHeaders,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setGrnRecords(data);
+      }
+    } catch (err) {
+      console.warn('Unable to load GRNs:', err.message);
+    }
+  }
 
-  // Filter orders according to active tab, search query, and supplier dropdown
-  const filteredOrders = orders.filter((order) => {
-    // Tab filter
-    if (activeTab === 'Pending Approval' && order.status !== 'Pending Approval') return false;
-    if (activeTab === 'Sent / Confirmed' && order.status !== 'Sent / Confirmed') return false;
-    if (activeTab === 'Inbound Partial' && order.status !== 'Awaiting Delivery') return false;
-    if (activeTab === 'Received' && order.status !== 'GRN Logged') return false;
+  useEffect(() => {
+    loadPurchaseOrders();
+  }, [token, statusFilter]);
 
-    // Supplier dropdown
-    if (selectedSupplier !== 'All' && order.supplierName !== selectedSupplier) return false;
+  useEffect(() => {
+    if (activeTab === 'grns') {
+      loadGrns();
+    }
+  }, [activeTab, token]);
 
-    // Search query
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return true;
+  // Hide entire page if user has neither po:view nor grn:view
+  if (!canViewPo && !canViewGrn) {
+    return null;
+  }
 
-    return (
-      (order.id && order.id.toLowerCase().includes(q)) ||
-      (order.supplierName && order.supplierName.toLowerCase().includes(q)) ||
-      (order.issuedBy && order.issuedBy.toLowerCase().includes(q)) ||
-      (order.destination && order.destination.toLowerCase().includes(q))
+  // Handle Search Form Submit
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    loadPurchaseOrders();
+  };
+
+  // Approve or Cancel PO via PATCH /api/v1/purchase-orders/{po_id}/status
+  const handleStatusChange = async (po, nextStatus) => {
+    setErrorMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/v1/purchase-orders/${po.po_id}/status`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `Failed to mark PO as ${nextStatus}.`);
+
+      setPurchaseOrders((prev) => prev.map((item) => (item.po_id === data.po_id ? data : item)));
+      setNotice(`Purchase Order ${data.po_number} updated to ${data.status}.`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  };
+
+  // Open Warehouse Manager Receiving Modal for a specific PO
+  const openReceivingModal = (po) => {
+    setErrorMsg('');
+    setReceivingPo(po);
+    setReceiveNotes('');
+    setReceiveLines(
+      (po.items || []).map((item) => ({
+        po_item_id: item.po_item_id,
+        product_id: item.product_id,
+        product_name: item.product_name || `Product #${item.product_id}`,
+        sku_code: item.sku_code || '',
+        ordered_qty: item.ordered_qty,
+        already_received_qty: item.actual_received_qty || 0,
+        remaining_qty: item.remaining_qty,
+        actual_received_qty: item.remaining_qty, // Default to remaining balance
+        rejected_qty: 0,
+        batch_number: '',
+        remarks: '',
+      }))
     );
-  });
+  };
 
-  // Calculate tab counts
-  const pendingCount = orders.filter((o) => o.status === 'Pending Approval').length;
-  const sentCount = orders.filter((o) => o.status === 'Sent / Confirmed').length;
-  const inboundCount = orders.filter((o) => o.status === 'Awaiting Delivery').length;
-  const receivedCount = orders.filter((o) => o.status === 'GRN Logged').length;
+  // Submit Warehouse Receiving (GRN) to POST /api/v1/receiving/purchase-orders/{po_id}/receive
+  const handleRecordReceiving = async (e) => {
+    e.preventDefault();
+    if (!receivingPo) return;
+    setErrorMsg('');
+
+    // Filter only items where delivered quantity > 0
+    const deliveredItems = receiveLines.filter((line) => Number(line.actual_received_qty) > 0);
+    if (deliveredItems.length === 0) {
+      setErrorMsg('Please enter an actual received quantity greater than 0 for at least one item.');
+      return;
+    }
+
+    setReceivingSubmitting(true);
+    try {
+      const payload = {
+        warehouse_id: receivingPo.warehouse_id || 1,
+        notes: receiveNotes.trim() || null,
+        items: deliveredItems.map((line) => ({
+          po_item_id: line.po_item_id,
+          product_id: line.product_id,
+          actual_received_qty: Number(line.actual_received_qty),
+          rejected_qty: Number(line.rejected_qty) || 0,
+          batch_number: line.batch_number.trim() || null,
+          remarks: line.remarks.trim() || null,
+        })),
+      };
+
+      const res = await fetch(
+        `${API_BASE}/v1/receiving/purchase-orders/${receivingPo.po_id}/receive`,
+        {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify(payload),
+        }
+      );
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'Failed to record warehouse receiving.');
+      }
+
+      setNotice(
+        `GRN ${data.grn_number} recorded by ${data.received_by_name}! PO ${data.po_number} is now ${data.po_status}.`
+      );
+      setReceivingPo(null);
+      loadPurchaseOrders();
+      loadGrns();
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setReceivingSubmitting(false);
+    }
+  };
+
+  // Summary metrics
+  const totalOrdersCount = purchaseOrders.length;
+  const pendingCount = purchaseOrders.filter((p) => p.status === 'PENDING').length;
+  const partialCount = purchaseOrders.filter((p) => p.status === 'PARTIALLY_RECEIVED').length;
+  const totalProcurementValue = purchaseOrders.reduce(
+    (sum, p) => sum + (Number(p.total_amount) || 0),
+    0
+  );
 
   return (
-    <div className="w-full flex flex-col min-h-screen text-[#10251d] font-sans pb-12 pt-[68px]">
-      {/* Page Header Area */}
-      <div className="p-6 flex flex-col gap-5">
-        
-        {/* Breadcrumb & Gateway Status */}
-        <div className="flex justify-between items-center text-xs">
-          <div className="flex items-center gap-3">
-            <span className="font-semibold text-gray-500 uppercase tracking-wider text-[11px]">
-              Hayleys Procurement Hub / Purchase Orders Ledger
+    <div className="min-h-screen bg-[#f3faf6] px-4 pb-8 pt-24 text-[#10251d] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1320px] space-y-6">
+        {/* Page Header */}
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-widest text-[#006241] bg-[#eef7f2] px-2.5 py-1 rounded border border-[#bce3d0]">
+              PROCUREMENT &amp; WAREHOUSE INBOUND
             </span>
-            <span className="text-xs font-bold text-[#006241] bg-[#eef6f1] px-2 py-0.5 rounded border border-[#bce3d0] tracking-wider uppercase">
-              EDI 850 Synced
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-gray-500">
-            <div className={`w-2 h-2 rounded-full ${isBackendConnected ? 'bg-[#00c993] animate-pulse' : 'bg-[#00c993]'}`}></div>
-            <span className="font-medium text-[11px]">
-              {isBackendConnected ? 'ERP Gateway: Connected (Live)' : 'ERP Gateway: Connected'}
-            </span>
-            <span>&bull;</span>
-            <span className="text-[11px]">Last Requisition Cycle: 14 mins ago</span>
-          </div>
-        </div>
-
-        {/* Page Title & Main Actions */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-[#eef7f2] border border-[#bce3d0] text-[#006241] flex items-center justify-center shrink-0 mt-0.5">
-              <SVG.Box />
-            </div>
-            <div className="flex flex-col">
-              <h1 className="text-2xl md:text-3xl font-extrabold text-[#10251d]">
-                Purchase Orders &amp; Procurement
-              </h1>
-              <p className="text-gray-500 text-sm max-w-3xl mt-0.5">
-                Manage vendor orders, track procurement lifecycle, approve purchase requisitions, and monitor inbound shipments across Hayleys automated bays.
-              </p>
-            </div>
+            <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#10251d]">
+              Purchase Orders &amp; Warehouse Receiving (GRN)
+            </h1>
+            <p className="mt-1 text-sm text-gray-600">
+              Create multi-item supplier purchase orders, approve replenishments, and record actual delivered quantities at the warehouse dock.
+            </p>
           </div>
 
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <button className="flex items-center gap-2 px-3.5 py-2 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-700 shadow-sm hover:bg-gray-50">
-              PO vs GRN Variance Report
-              <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.2 rounded font-bold">3 Variances</span>
-            </button>
-            <button className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-700 shadow-sm hover:bg-gray-50">
-              <SVG.Download /> Import PO (EDI/CSV)
-            </button>
-            <button 
-              onClick={() => setIsCreateOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-2 bg-[#006241] hover:bg-[#004e34] text-white rounded-lg text-xs font-bold shadow-sm transition-colors"
-            >
-              <SVG.Plus /> Create Purchase Order
-            </button>
-          </div>
-        </div>
-
-        {/* Banner: PO vs GRN Intake Reconciliation & Financial Variance Audit */}
-        <div className="bg-[#f4faf7] border border-[#bce3d0] rounded-xl p-4 shadow-sm flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-lg bg-[#006241] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <SVG.AuditIcon />
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm text-[#10251d]">
-                  PO vs GRN Intake Reconciliation &amp; Financial Variance Audit
-                </span>
-                <span className="text-[10px] font-bold text-[#006241] bg-[#e1f5ec] px-2 py-0.5 rounded border border-[#bce3d0]">
-                  LIVE RECONCILIATION
-                </span>
-              </div>
-              <p className="text-xs text-gray-600 mt-0.5">
-                Tracks ordered quantities vs physical GRN delivery intake across all warehouse bays with real-time financial variance detection.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-6 self-stretch lg:self-auto justify-between lg:justify-end border-t lg:border-t-0 pt-3 lg:pt-0 border-emerald-100">
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-gray-400">PO COMMITTED</span>
-              <span className="text-sm font-extrabold text-[#10251d]">Rs. 2,954,000.00</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-gray-400">GRN RECEIVED</span>
-              <span className="text-sm font-extrabold text-[#10251d]">Rs. 2,857,400.00</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-gray-400">NET VARIANCE</span>
-              <span className="text-sm font-extrabold text-red-600">▲ -Rs. 96,600.00</span>
-            </div>
-            <button className="flex items-center gap-1.5 px-3 py-2 bg-[#006241] hover:bg-[#004e34] text-white rounded-lg text-xs font-bold transition-colors">
-              View Audit Report &rarr;
-            </button>
-          </div>
-        </div>
-
-        {/* 4 Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Card 1: ACTIVE POS */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-gray-400 tracking-wider uppercase">Active POs</span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-[#10251d]">{orders.length}</span>
-                  <span className="text-xs font-semibold text-gray-500">Orders Active</span>
-                </div>
-              </div>
-              <div className="w-9 h-9 rounded-lg bg-[#eef7f2] text-[#006241] flex items-center justify-center">
-                <SVG.Box />
-              </div>
-            </div>
-            <div className="flex justify-between items-center text-xs text-gray-500 mt-4 pt-3 border-t border-gray-100">
-              <span className="font-semibold text-gray-700">Rs. 204,500 committed</span>
-              <span className="font-bold text-[#00a876]">10% VS LM</span>
-            </div>
-          </div>
-
-          {/* Card 2: PENDING SUPPLIER APPROVAL */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-gray-400 tracking-wider uppercase">Pending Supplier Approval</span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-[#10251d]">7</span>
-                  <span className="text-xs font-semibold text-gray-500">Requisitions</span>
-                </div>
-              </div>
-              <div className="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                <SVG.Clock />
-              </div>
-            </div>
-            <div className="flex justify-between items-center text-xs text-gray-500 mt-4 pt-3 border-t border-gray-100">
-              <span className="bg-amber-100 text-amber-800 text-[10px] font-bold px-2 py-0.5 rounded">3 Urgent Review</span>
-              <span className="font-semibold text-gray-600">Rs. 62,700 queue</span>
-            </div>
-          </div>
-
-          {/* Card 3: INBOUND EXPECTED (7D) */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-gray-400 tracking-wider uppercase">Inbound Expected (7D)</span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-[#10251d]">11</span>
-                  <span className="text-xs font-semibold text-gray-500">Shipments</span>
-                </div>
-              </div>
-              <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
-                <SVG.Truck />
-              </div>
-            </div>
-            <div className="flex justify-between items-center text-xs text-gray-500 mt-4 pt-3 border-t border-gray-100">
-              <span className="text-red-500 font-bold text-xs flex items-center gap-1">
-                ▲ 3 GRN Pending Docking
-              </span>
-              <span className="font-semibold text-gray-600">Bay 2-4 Reserved</span>
-            </div>
-          </div>
-
-          {/* Card 4: AVERAGE LEAD TIME */}
-          <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-between">
-            <div className="flex justify-between items-start">
-              <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-gray-400 tracking-wider uppercase">Average Lead Time</span>
-                <div className="flex items-baseline gap-2 mt-1">
-                  <span className="text-3xl font-extrabold text-[#10251d]">4.8</span>
-                  <span className="text-xs font-semibold text-gray-500">Days avg</span>
-                </div>
-              </div>
-              <div className="w-9 h-9 rounded-lg bg-[#eef7f2] text-[#006241] flex items-center justify-center">
-                <SVG.Gauge />
-              </div>
-            </div>
-            <div className="flex justify-between items-center text-xs text-gray-500 mt-4 pt-3 border-t border-gray-100">
-              <span className="text-[#00c993] font-bold text-xs flex items-center gap-0.5">
-                ↓ -0.9d Improvement
-              </span>
-              <span className="font-semibold text-gray-600">SLA: 96.4%</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Procurement Pipeline & Receiving Velocity */}
-        <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex flex-col gap-4">
-          <div className="flex justify-between items-center">
-            <div className="flex flex-col">
-              <h2 className="text-sm font-bold text-[#10251d]">
-                Procurement Pipeline &amp; Receiving Velocity
-              </h2>
-              <p className="text-xs text-gray-500">
-                Real-time status breakdown across 42 active purchase orders
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-[#006241] font-bold bg-[#eef6f1] px-2 py-0.5 rounded border border-[#bce3d0]">
-                Monthly Run Rate
-              </span>
-              <span className="text-gray-400 text-[11px]">Updated 3m ago</span>
-            </div>
-          </div>
-
-          {/* Multi-segmented Bar */}
-          <div className="w-full flex h-3 rounded-full overflow-hidden gap-0.5 bg-gray-100">
-            <div style={{ width: '44%' }} className="bg-[#006241] h-full" title="Fulfilled: 44%"></div>
-            <div style={{ width: '26%' }} className="bg-[#00a876] h-full" title="In Transit: 26%"></div>
-            <div style={{ width: '18%' }} className="bg-[#f59e0b] h-full" title="Supplier Prep: 18%"></div>
-            <div style={{ width: '12%' }} className="bg-[#ef4444] h-full" title="At Risk: 12%"></div>
-          </div>
-
-          {/* Legend */}
-          <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-600">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#006241]"></span>
-              <span className="font-medium">Fulfilled: 44% (18 POs)</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#00a876]"></span>
-              <span className="font-medium">In Transit: 26% (11 POs)</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#f59e0b]"></span>
-              <span className="font-medium">Supplier Prep: 18% (8 POs)</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span>
-              <span className="font-medium">At Risk: 12% (5 POs)</span>
-            </div>
-          </div>
-
-          {/* Callout Info Row */}
-          <div className="bg-[#f8faf9] border border-gray-200 rounded-lg p-3 flex justify-between items-center text-xs">
-            <div className="flex items-center gap-2 text-gray-700 font-medium">
-              <span className="text-[#006241] font-bold">&rarr;</span>
-              <span>Next Expected Gate Arrival:</span>
-              <strong className="text-[#10251d]">Apex Global Pharma (PO-2024-3861) &bull; Bay 02 Gate B</strong>
-            </div>
-            <span className="bg-[#eef7f2] text-[#006241] font-bold text-[10px] px-2 py-0.5 rounded border border-[#bce3d0]">
-              ETA 14:30 CST
-            </span>
-          </div>
-        </div>
-
-        {/* Filter Section & Tabs */}
-        <div className="flex flex-col gap-3">
-          {/* Status Tabs */}
-          <div className="flex items-center gap-2 border-b border-gray-200 pb-2 overflow-x-auto">
-            <button
-              onClick={() => setActiveTab('All')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'All'
-                  ? 'bg-[#006241] text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
-              }`}
-            >
-              All Orders ({orders.length})
-            </button>
-            <button
-              onClick={() => setActiveTab('Pending Approval')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'Pending Approval'
-                  ? 'bg-[#006241] text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
-              }`}
-            >
-              Pending Approval ({pendingCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('Sent / Confirmed')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'Sent / Confirmed'
-                  ? 'bg-[#006241] text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
-              }`}
-            >
-              Sent / Confirmed ({sentCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('Inbound Partial')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'Inbound Partial'
-                  ? 'bg-[#006241] text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
-              }`}
-            >
-              Inbound Partial ({inboundCount})
-            </button>
-            <button
-              onClick={() => setActiveTab('Received')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'Received'
-                  ? 'bg-[#006241] text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
-              }`}
-            >
-              Received ({receivedCount})
-            </button>
-          </div>
-
-          {/* Search & Actions Bar */}
-          <div className="bg-white p-3 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row justify-between items-center gap-3">
-            <div className="relative flex-1 w-full">
-              <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-gray-400">
-                <SVG.Search />
-              </span>
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search PO #, vendor, or SKU..."
-                className="w-full bg-[#f8faf9] border border-gray-200 rounded-lg py-2 pl-9 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-[#00c993]"
-              />
-            </div>
-
-            <div className="flex items-center gap-3 w-full md:w-auto">
-              <select
-                value={selectedSupplier}
-                onChange={(e) => setSelectedSupplier(e.target.value)}
-                className="bg-[#f8faf9] border border-gray-200 rounded-lg px-3 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#00c993]"
+          <div className="flex flex-wrap items-center gap-3">
+            <Can permission="po:create">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingPo(null);
+                  setIsCreateOpen(true);
+                }}
+                className="rounded-xl bg-[#006241] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#004e34]"
               >
-                <option value="All">All Approved Suppliers (28)</option>
-                <option value="Procter & Gamble Direct Supply Ltd">Procter &amp; Gamble</option>
-                <option value="Pampers Logistics Network">Pampers Logistics</option>
-                <option value="Hayleys Plantations & Agro">Hayleys Plantations</option>
-                <option value="Hayleys Consumer Distribution">Hayleys Consumer</option>
-              </select>
-
-              <button className="flex items-center gap-1.5 px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 shadow-sm whitespace-nowrap">
-                <SVG.Download /> Export CSV
+                + Create Purchase Order
               </button>
-            </div>
+            </Can>
           </div>
         </div>
 
-        {/* Purchase Orders Table */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[900px]">
-              <thead>
-                <tr className="bg-[#eef7f2] text-[#0d5236] text-[10px] uppercase tracking-wider font-bold border-b border-gray-200">
-                  <th className="px-4 py-3">PO NUMBER &amp; ISSUED</th>
-                  <th className="px-4 py-3">SUPPLIER / VENDOR</th>
-                  <th className="px-4 py-3">ITEMS &amp; VOLUME</th>
-                  <th className="px-4 py-3 text-right">COMMITTED VALUE</th>
-                  <th className="px-4 py-3">DELIVERY &amp; DESTINATION</th>
-                  <th className="px-4 py-3">STATUS &amp; STAGE</th>
-                  <th className="px-4 py-3 text-center">QUICK ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody className="text-xs divide-y divide-gray-100">
-                {isLoading && orders.length === 0 ? (
-                  <tr>
-                    <td colSpan="7" className="px-4 py-8 text-center text-gray-500">
-                      <div className="flex items-center justify-center gap-2">
-                        <div className="w-4 h-4 border-2 border-[#006241] border-t-transparent rounded-full animate-spin"></div>
-                        Fetching purchase orders from backend...
-                      </div>
-                    </td>
-                  </tr>
-                ) : filteredOrders.length === 0 ? (
-                  <tr>
-                    <td colSpan="7" className="px-4 py-8 text-center text-gray-500 font-medium">
-                      No purchase orders found matching criteria.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredOrders.map((order) => {
-                    const statusStyles = {
-                      'Awaiting Delivery': 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                      'Pending Approval': 'bg-amber-50 text-amber-700 border-amber-200',
-                      'GRN Logged': 'bg-teal-50 text-teal-700 border-teal-200',
-                      'Sent / Confirmed': 'bg-blue-50 text-blue-700 border-blue-200'
-                    };
+        {/* Notifications */}
+        {notice && (
+          <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            <span>{notice}</span>
+            <button onClick={() => setNotice('')}>✕</button>
+          </div>
+        )}
+        {errorMsg && (
+          <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+            <span>{errorMsg}</span>
+            <button onClick={() => setErrorMsg('')}>✕</button>
+          </div>
+        )}
 
-                    const currentStyle = statusStyles[order.status] || 'bg-gray-50 text-gray-700 border-gray-200';
-
-                    return (
-                      <tr key={order.id} className="hover:bg-gray-50 transition-colors">
-                        {/* PO Number & Issued */}
-                        <td className="px-4 py-4">
-                          <div className="flex flex-col">
-                            <span className="font-bold text-[#10251d] text-xs hover:text-[#006241] cursor-pointer">
-                              {order.id}
-                            </span>
-                            <span className="text-[11px] text-gray-500 mt-0.5">
-                              {order.issuedDate} &bull; By {order.issuedBy}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Supplier / Vendor */}
-                        <td className="px-4 py-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-full bg-[#eef7f2] border border-[#bce3d0] text-[#006241] font-extrabold text-[11px] flex items-center justify-center shrink-0">
-                              {order.supplierInitials || 'VN'}
-                            </div>
-                            <div className="flex flex-col">
-                              <span className="font-bold text-[#10251d]">
-                                {order.supplierName}
-                              </span>
-                              <div className="flex items-center gap-1 text-[10px] text-gray-500 mt-0.5">
-                                <span className="text-[#006241] font-semibold">{order.supplierTier}</span>
-                                <span>&bull;</span>
-                                <span>Lead: {order.supplierLead}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* Items & Volume */}
-                        <td className="px-4 py-4">
-                          <div className="flex flex-col">
-                            <span className="font-bold text-[#10251d]">
-                              {order.skus} SKUs
-                            </span>
-                            <span className="text-[11px] text-gray-500 mt-0.5">
-                              {Number(order.totalUnits).toLocaleString()} Total Units
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Committed Value */}
-                        <td className="px-4 py-4 text-right">
-                          <div className="flex flex-col items-end">
-                            <span className="font-extrabold text-[#10251d]">
-                              Rs. {order.committedValue}
-                            </span>
-                            <span className="text-[10px] text-gray-500 uppercase mt-0.5">
-                              {order.paymentTerms}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Delivery & Destination */}
-                        <td className="px-4 py-4">
-                          <div className="flex flex-col">
-                            <div className="flex items-center gap-1.5 font-bold text-[#10251d]">
-                              <SVG.Calendar />
-                              <span>{order.deliveryDate}</span>
-                            </div>
-                            <span className="text-[11px] text-gray-500 mt-0.5">
-                              {order.destination}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Status & Stage */}
-                        <td className="px-4 py-4">
-                          <div className="flex flex-col items-start gap-1">
-                            <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${currentStyle}`}>
-                              <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
-                              {order.status}
-                            </span>
-                            <span className="text-[10px] text-gray-500 max-w-[200px] truncate">
-                              {order.stageLabel}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Quick Actions */}
-                        <td className="px-4 py-4 text-center">
-                          <div className="flex items-center justify-center gap-1.5">
-                            {order.status === 'Pending Approval' ? (
-                              <button className="flex items-center gap-1 px-2.5 py-1 bg-[#006241] text-white rounded text-[11px] font-bold shadow-sm hover:bg-[#004e34]">
-                                <SVG.Check /> Approve
-                              </button>
-                            ) : order.status === 'GRN Logged' ? (
-                              <>
-                                <button className="px-2 py-1 bg-amber-50 text-amber-800 border border-amber-300 rounded text-[10px] font-bold hover:bg-amber-100">
-                                  Variance Report
-                                </button>
-                                <button className="px-2 py-1 bg-[#eef7f2] text-[#0d5236] border border-[#bce3d0] rounded text-[10px] font-bold hover:bg-[#d1f0e4]">
-                                  + Add GRN
-                                </button>
-                              </>
-                            ) : (
-                              <button className="flex items-center gap-1 px-2.5 py-1 bg-[#eef7f2] text-[#0d5236] border border-[#bce3d0] rounded text-[11px] font-bold hover:bg-[#d1f0e4]">
-                                + GRN
-                              </button>
-                            )}
-
-                            <button className="p-1 text-gray-400 hover:text-gray-600 bg-gray-50 border border-gray-200 rounded">
-                              <SVG.FileText />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-[#d5eadf] bg-white p-5 shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Total Purchase Orders
+            </span>
+            <p className="mt-2 text-3xl font-extrabold text-[#10251d]">{totalOrdersCount}</p>
+            <span className="mt-1 block text-xs text-emerald-700">Active procurement records</span>
           </div>
 
-          {/* Table Footer */}
-          <div className="p-3.5 bg-gray-50 border-t border-gray-200 flex flex-col sm:flex-row justify-between items-center text-xs text-gray-500 gap-3">
-            <div>
-              Showing <span className="font-bold text-[#10251d]">{filteredOrders.length > 0 ? 1 : 0}</span> to{' '}
-              <span className="font-bold text-[#10251d]">{filteredOrders.length}</span> of{' '}
-              <span className="font-bold text-[#10251d]">{orders.length}</span> Purchase Orders
-            </div>
+          <div className="rounded-xl border border-[#d5eadf] bg-white p-5 shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Awaiting Approval
+            </span>
+            <p className="mt-2 text-3xl font-extrabold text-amber-600">{pendingCount}</p>
+            <span className="mt-1 block text-xs text-gray-500">Requires manager sign-off</span>
+          </div>
 
-            <div className="flex items-center gap-4">
-              <span className="font-semibold text-gray-700">
-                Weekly Committed Spend:{' '}
-                <strong className="text-[#10251d]">Rs. 176,250.00</strong>
-              </span>
+          <div className="rounded-xl border border-[#d5eadf] bg-white p-5 shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Partially Received
+            </span>
+            <p className="mt-2 text-3xl font-extrabold text-sky-700">{partialCount}</p>
+            <span className="mt-1 block text-xs text-gray-500">Open balance at dock</span>
+          </div>
 
-              <div className="flex items-center gap-1">
-                <button className="w-6 h-6 rounded bg-white border border-gray-200 text-gray-600 hover:bg-gray-100 flex items-center justify-center font-bold">
-                  &lt;
+          <div className="rounded-xl border border-[#d5eadf] bg-white p-5 shadow-sm">
+            <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Total PO Valuation
+            </span>
+            <p className="mt-2 text-2xl font-extrabold text-[#006241]">
+              Rs. {totalProcurementValue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+            </p>
+            <span className="mt-1 block text-xs text-gray-500">Across filtered orders</span>
+          </div>
+        </div>
+
+        {/* Mode Switch Tabs (Purchase Orders vs GRN Receiving Log) */}
+        <div className="flex gap-2 rounded-2xl border border-[#d5eadf] bg-white p-2 shadow-sm">
+          {canViewPo && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('orders')}
+              className={`flex-1 rounded-xl py-3 text-sm font-bold transition ${
+                activeTab === 'orders'
+                  ? 'bg-[#005b3d] text-white'
+                  : 'text-[#345d50] hover:bg-emerald-50'
+              }`}
+            >
+              ▧ Purchase Orders ({purchaseOrders.length})
+            </button>
+          )}
+          {canViewGrn && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('grns')}
+              className={`flex-1 rounded-xl py-3 text-sm font-bold transition ${
+                activeTab === 'grns'
+                  ? 'bg-[#005b3d] text-white'
+                  : 'text-[#345d50] hover:bg-emerald-50'
+              }`}
+            >
+              📦 Goods Received Notes / GRN Audit ({grnRecords.length})
+            </button>
+          )}
+        </div>
+
+        {activeTab === 'orders' ? (
+          <>
+            {/* Search & Status Filter Bar */}
+            <div className="rounded-xl border border-[#d5eadf] bg-white p-4 shadow-sm space-y-3">
+              <form onSubmit={handleSearchSubmit} className="flex flex-col gap-3 sm:flex-row">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by PO number (e.g. PO-2026...), supplier name, SKU, or product..."
+                  className="flex-1 rounded-lg border border-gray-300 bg-[#f8faf9] px-4 py-2 text-sm outline-none focus:border-[#006241]"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg bg-[#006241] px-5 py-2 text-sm font-bold text-white hover:bg-[#004e34]"
+                >
+                  Search POs
                 </button>
-                <button className="w-6 h-6 rounded bg-[#006241] text-white flex items-center justify-center font-bold">
-                  1
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setStatusFilter('ALL');
+                  }}
+                  className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Reset
                 </button>
-                <button className="w-6 h-6 rounded bg-white border border-gray-200 text-gray-600 hover:bg-gray-100 flex items-center justify-center font-bold">
-                  2
-                </button>
-                <button className="px-2 h-6 rounded bg-white border border-gray-200 text-gray-600 hover:bg-gray-100 flex items-center justify-center font-bold text-xs">
-                  Next &gt;
-                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold uppercase text-gray-400 mr-1">Status:</span>
+                {STATUS_TABS.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      statusFilter === st
+                        ? 'bg-[#006241] text-white'
+                        : 'bg-[#eef7f2] text-[#0d5236] hover:bg-[#d1f0e4]'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Bottom Banner: Ready to Process Dock Shipments? */}
-        <div className="bg-[#f4faf7] border border-[#bce3d0] rounded-xl p-4 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-[#006241] text-white flex items-center justify-center shrink-0">
-              <SVG.Barcode />
+            {/* Purchase Orders Table */}
+            <div className="overflow-x-auto rounded-xl border border-[#d5eadf] bg-white shadow-sm">
+              <table className="w-full min-w-[1000px] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-gray-200 bg-[#eef7f2] text-[11px] font-bold uppercase tracking-wider text-[#0d5236]">
+                    <th className="px-4 py-3.5">PO Number</th>
+                    <th className="px-4 py-3.5">Supplier</th>
+                    <th className="px-4 py-3.5">Items &amp; Quantities</th>
+                    <th className="px-4 py-3.5 text-right">Total Amount</th>
+                    <th className="px-4 py-3.5">Status</th>
+                    <th className="px-4 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {loading ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
+                        Loading purchase orders from PostgreSQL...
+                      </td>
+                    </tr>
+                  ) : purchaseOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
+                        No purchase orders found. Click &ldquo;+ Create Purchase Order&rdquo; to create one.
+                      </td>
+                    </tr>
+                  ) : (
+                    purchaseOrders.map((po) => {
+                      const totalOrdered = (po.items || []).reduce((s, i) => s + i.ordered_qty, 0);
+                      const totalReceived = (po.items || []).reduce(
+                        (s, i) => s + (i.actual_received_qty || 0),
+                        0
+                      );
+                      const isExpanded = expandedPoId === po.po_id;
+
+                      return (
+                        <React.Fragment key={po.po_id}>
+                          <tr className="hover:bg-gray-50 align-middle">
+                            <td className="px-4 py-4">
+                              <div className="font-mono font-bold text-[#006241]">{po.po_number}</div>
+                              <div className="text-xs text-gray-400">
+                                Date: {po.order_date ? String(po.order_date).slice(0, 10) : 'Today'}
+                              </div>
+                            </td>
+
+                            <td className="px-4 py-4">
+                              <div className="font-bold text-[#10251d]">
+                                {po.supplier_name || `Supplier #${po.supplier_id}`}
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                {po.warehouse_name || 'Central Distribution Hub A'}
+                              </div>
+                            </td>
+
+                            <td className="px-4 py-4">
+                              <div className="font-semibold text-[#10251d]">
+                                {(po.items || []).length} Product(s) • {totalReceived} / {totalOrdered} Units Received
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedPoId(isExpanded ? null : po.po_id)}
+                                className="mt-1 text-xs font-bold text-[#006241] hover:underline"
+                              >
+                                {isExpanded ? '▲ Hide Line Items' : '▼ View Line Items'}
+                              </button>
+                            </td>
+
+                            <td className="px-4 py-4 text-right font-extrabold text-[#10251d]">
+                              Rs. {Number(po.total_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            </td>
+
+                            <td className="px-4 py-4">
+                              <span
+                                className={`inline-block rounded-full border px-3 py-1 text-xs font-bold ${getStatusBadge(
+                                  po.status
+                                )}`}
+                              >
+                                {po.status}
+                              </span>
+                            </td>
+
+                            <td className="px-4 py-4 text-right">
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                {/* Approve & Cancel buttons for PENDING orders */}
+                                {po.status === 'PENDING' && (
+                                  <Can permission="po:approve">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStatusChange(po, 'APPROVED')}
+                                      className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700"
+                                    >
+                                      ✓ Approve
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStatusChange(po, 'CANCELLED')}
+                                      className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </Can>
+                                )}
+
+                                {/* Edit button for PENDING / DRAFT orders */}
+                                {(po.status === 'PENDING' || po.status === 'DRAFT') && (
+                                  <Can permission="po:create">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingPo(po);
+                                        setIsCreateOpen(true);
+                                      }}
+                                      className="rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs font-bold text-gray-700 hover:bg-gray-50"
+                                    >
+                                      ✎ Edit
+                                    </button>
+                                  </Can>
+                                )}
+
+                                {/* Warehouse Manager Receiving (GRN) Button */}
+                                {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
+                                  <Can permission="grn:receive">
+                                    <button
+                                      type="button"
+                                      onClick={() => openReceivingModal(po)}
+                                      className="rounded-lg bg-[#006241] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#004e34]"
+                                    >
+                                      📦 Record Receiving
+                                    </button>
+                                  </Can>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+
+                          {/* Expanded Line Items Sub-Table */}
+                          {isExpanded && (
+                            <tr className="bg-[#f8fcfa]">
+                              <td colSpan={6} className="px-6 py-4">
+                                <div className="rounded-lg border border-[#d5eadf] bg-white p-3">
+                                  <p className="mb-2 text-xs font-bold uppercase text-[#0d5236]">
+                                    Line Item Breakdown — Ordered vs Actual Received Quantities
+                                  </p>
+                                  <table className="w-full text-left text-xs">
+                                    <thead>
+                                      <tr className="border-b bg-[#eef7f2] text-[#0d5236]">
+                                        <th className="px-3 py-2">SKU / Product</th>
+                                        <th className="px-3 py-2 text-right">Ordered Qty</th>
+                                        <th className="px-3 py-2 text-right">Actual Received Qty</th>
+                                        <th className="px-3 py-2 text-right">Remaining Qty</th>
+                                        <th className="px-3 py-2 text-right">Unit Cost (Rs.)</th>
+                                        <th className="px-3 py-2 text-right">Line Total (Rs.)</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                      {(po.items || []).map((item) => (
+                                        <tr key={item.po_item_id}>
+                                          <td className="px-3 py-2 font-bold">
+                                            {item.sku_code ? `[${item.sku_code}] ` : ''}
+                                            {item.product_name || `Product #${item.product_id}`}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-semibold">
+                                            {item.ordered_qty}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-bold text-emerald-700">
+                                            {item.actual_received_qty}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-bold text-amber-700">
+                                            {item.remaining_qty}
+                                          </td>
+                                          <td className="px-3 py-2 text-right">
+                                            {Number(item.unit_cost).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-bold">
+                                            {Number(item.line_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                  {po.notes && (
+                                    <p className="mt-2 text-xs text-gray-500">
+                                      <b>Notes:</b> {po.notes}
+                                    </p>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
             </div>
-            <div className="flex flex-col">
-              <span className="font-bold text-sm text-[#10251d]">
-                Ready to Process Dock Shipments?
-              </span>
-              <p className="text-xs text-gray-600">
-                Launch handheld barcode camera or RFID gateway to automatically match packing slips with active PO lines.
-              </p>
-            </div>
-          </div>
+          </>
+        ) : (
+          /* GRN History Audit View */
+          <div className="space-y-4">
+            {grnRecords.length === 0 ? (
+              <div className="rounded-xl border border-[#d5eadf] bg-white p-10 text-center text-sm text-gray-500">
+                No Goods Received Notes (GRN) recorded yet.
+              </div>
+            ) : (
+              grnRecords.map((grn) => (
+                <div
+                  key={grn.grn_id}
+                  className="rounded-xl border border-[#d5eadf] bg-white p-5 shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-3">
+                    <div>
+                      <span className="font-mono text-sm font-extrabold text-[#006241]">
+                        {grn.grn_number}
+                      </span>
+                      <span className="mx-2 text-gray-300">|</span>
+                      <span className="text-sm font-bold text-[#10251d]">PO: {grn.po_number}</span>
+                    </div>
+                    <div className="text-xs text-gray-600">
+                      Recorded by: <b className="text-[#006241]">{grn.received_by_name}</b> (
+                      {grn.received_by_role}) • Date:{' '}
+                      {grn.received_date ? String(grn.received_date).slice(0, 10) : 'Today'}
+                    </div>
+                  </div>
 
-          <div className="flex items-center gap-2.5 self-end md:self-auto">
-            <button className="px-3.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 shadow-sm">
-              Configure EDI
-            </button>
-            <button className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#006241] hover:bg-[#004e34] text-white rounded-lg text-xs font-bold shadow-sm transition-colors">
-              <SVG.ExternalLink /> Open Receiving Terminal
-            </button>
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="bg-[#eef7f2] text-[#0d5236]">
+                          <th className="px-3 py-2">Product</th>
+                          <th className="px-3 py-2 text-right">Ordered Qty</th>
+                          <th className="px-3 py-2 text-right">Actual Delivered</th>
+                          <th className="px-3 py-2 text-right">Accepted</th>
+                          <th className="px-3 py-2 text-right">Rejected</th>
+                          <th className="px-3 py-2 text-right">Remaining Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {(grn.items || []).map((gi) => (
+                          <tr key={gi.grn_item_id}>
+                            <td className="px-3 py-2 font-bold">
+                              {gi.product_name || `Product #${gi.product_id}`}
+                            </td>
+                            <td className="px-3 py-2 text-right">{gi.ordered_qty}</td>
+                            <td className="px-3 py-2 text-right font-bold text-emerald-700">
+                              {gi.actual_received_qty}
+                            </td>
+                            <td className="px-3 py-2 text-right">{gi.accepted_qty}</td>
+                            <td className="px-3 py-2 text-right text-red-600">{gi.rejected_qty}</td>
+                            <td className="px-3 py-2 text-right font-semibold">{gi.remaining_qty}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {grn.notes && (
+                    <p className="mt-2 text-xs text-gray-500">
+                      <b>Delivery Remarks:</b> {grn.notes}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
           </div>
-        </div>
-
+        )}
       </div>
 
-      {/* Create Purchase Order Modal */}
+      {/* Create / Edit Purchase Order Modal */}
       {isCreateOpen && (
-        <CreatePO onClose={() => setIsCreateOpen(false)} />
+        <CreatePO
+          initialPo={editingPo}
+          onClose={() => {
+            setIsCreateOpen(false);
+            setEditingPo(null);
+          }}
+          onPoCreated={(savedPo) => {
+            setNotice(
+              editingPo
+                ? `Purchase Order ${savedPo.po_number} updated successfully.`
+                : `Purchase Order ${savedPo.po_number} created successfully.`
+            );
+            loadPurchaseOrders();
+          }}
+        />
+      )}
+
+      {/* Warehouse Manager Receiving (GRN) Modal */}
+      {receivingPo && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001d13]/60 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setReceivingPo(null);
+          }}
+        >
+          <div className="w-full max-w-4xl rounded-2xl border border-[#d5eadf] bg-white shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="flex items-center justify-between border-b border-[#bce3d0] bg-[#eef7f2] px-6 py-4">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-[#006241]">
+                  WAREHOUSE RECEIVING OPERATION (GRN)
+                </span>
+                <h2 className="text-xl font-extrabold text-[#10251d]">
+                  Record Delivered Quantities — {receivingPo.po_number}
+                </h2>
+                <p className="text-xs text-gray-600">
+                  Supplier: <b>{receivingPo.supplier_name}</b> • Recording Officer:{' '}
+                  <b>{user?.fullName}</b> ({user?.role})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReceivingPo(null)}
+                className="rounded-lg p-1.5 text-gray-500 hover:bg-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleRecordReceiving} className="p-6 overflow-y-auto space-y-5">
+              <div className="overflow-x-auto rounded-xl border border-gray-200">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-[#eef7f2] text-[#0d5236] font-bold uppercase">
+                      <th className="px-3 py-3">Product</th>
+                      <th className="px-3 py-3 text-right">Ordered</th>
+                      <th className="px-3 py-3 text-right">Prev. Received</th>
+                      <th className="px-3 py-3 text-right">Remaining</th>
+                      <th className="px-3 py-3 w-32">Actual Delivered *</th>
+                      <th className="px-3 py-3 w-28">Rejected / Damaged</th>
+                      <th className="px-3 py-3 w-36">Batch / Lot #</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {receiveLines.map((line, idx) => (
+                      <tr key={line.po_item_id}>
+                        <td className="px-3 py-3 font-bold text-[#10251d]">
+                          {line.sku_code ? `[${line.sku_code}] ` : ''}
+                          {line.product_name}
+                        </td>
+                        <td className="px-3 py-3 text-right font-semibold">{line.ordered_qty}</td>
+                        <td className="px-3 py-3 text-right text-gray-500">
+                          {line.already_received_qty}
+                        </td>
+                        <td className="px-3 py-3 text-right font-bold text-amber-700">
+                          {line.remaining_qty}
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={line.remaining_qty}
+                            disabled={line.remaining_qty === 0}
+                            className="w-full rounded-lg border border-emerald-300 bg-[#f7fcfa] px-2.5 py-1.5 text-sm font-bold text-[#006241] outline-none"
+                            value={line.actual_received_qty}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setReceiveLines((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, actual_received_qty: val } : r
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            type="number"
+                            min={0}
+                            max={line.actual_received_qty}
+                            disabled={line.remaining_qty === 0}
+                            className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm outline-none"
+                            value={line.rejected_qty}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setReceiveLines((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, rejected_qty: val } : r))
+                              );
+                            }}
+                          />
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            type="text"
+                            placeholder="LOT-2026-01"
+                            disabled={line.remaining_qty === 0}
+                            className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none"
+                            value={line.batch_number}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setReceiveLines((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, batch_number: val } : r))
+                              );
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-[#0d5236] mb-1">
+                  Delivery Note / Lorry Number / Inspection Remarks
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g., Lorry WP-LB-4421, seal verified by Warehouse Manager"
+                  className="w-full rounded-lg border border-gray-300 bg-[#f8faf9] px-3 py-2 text-sm outline-none focus:border-[#006241]"
+                  value={receiveNotes}
+                  onChange={(e) => setReceiveNotes(e.target.value)}
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setReceivingPo(null)}
+                  className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={receivingSubmitting}
+                  className="rounded-xl bg-[#006241] px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#004e34] disabled:opacity-50"
+                >
+                  {receivingSubmitting ? 'Recording GRN...' : 'Confirm & Record Goods Received'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );
