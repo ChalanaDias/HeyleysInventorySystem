@@ -1,95 +1,384 @@
-import React, { useMemo, useState } from 'react';
+// frontend/src/pages/UserROles.jsx
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSelector, useDispatch } from 'react-redux';
+import { PERMISSION_GROUPS, ALL_PERMISSIONS_FLAT, hasPermission } from '../utils/permissions';
+import { setCredentials } from '../store/slices/authSlice';
 
-// Frontend demo: replace sample data and local actions with authenticated API calls in production.
-const INITIAL_ROLES = ['System Admin', 'Warehouse Manager', 'Inventory Controller', 'Procurement Specialist', 'QA Auditor', 'Logistics Dispatcher'];
-const HUBS = ['All Facilities', 'Central Distribution Hub', 'North Distribution Hub', 'South Distribution Hub', 'East Distribution Hub'];
-const INITIAL_USERS = [
-  { name: 'Stephanie Fernando', email: 's.fernando@stockpulse.internal', role: 'System Admin', hub: 'All Facilities', scope: 'Unrestricted Full Control (Read/Write/Delete)', detail: 'Audit trail bypass prohibited • Policy override', activity: 'Active Now', mfa: 'MFA Hardware Key', root: true },
-  { name: 'Marcus Thorne', email: 'm.thorne@stockpulse.internal', role: 'Warehouse Manager', hub: 'Central Distribution Hub', scope: 'Full Inventory, Dispatch, RMA Acceptance', detail: 'PO creation up to Rs. 100k • Floor supervisor', activity: 'Active 18m ago', mfa: 'TOTP Authenticator' },
-  { name: 'Amelia Perera', email: 'a.perera@stockpulse.internal', role: 'Inventory Controller', hub: 'North Distribution Hub', scope: 'Inventory adjustments and transfers', detail: 'GRN verification • Read-only purchase orders', activity: 'Active 1h ago', mfa: 'TOTP Authenticator' },
-  { name: 'Nimal Silva', email: 'n.silva@stockpulse.internal', role: 'Procurement Specialist', hub: 'South Distribution Hub', scope: 'Purchase order creation and review', detail: 'Approval thresholds enforced', activity: 'Active 2h ago', mfa: 'TOTP Authenticator' },
-  { name: 'Tomasz Jankowski', email: 't.jankowski@stockpulse.internal', role: 'QA Auditor', hub: 'East Distribution Hub', scope: 'QA quarantine, inspection and audit', detail: 'No stock write-off permission', activity: 'Active yesterday', mfa: 'MFA Hardware Key' },
-  { name: 'Priya Fernando', email: 'p.fernando@stockpulse.internal', role: 'Logistics Dispatcher', hub: 'Central Distribution Hub', scope: 'Dispatch and route management', detail: 'Delivery operations only', activity: 'Active 3h ago', mfa: 'TOTP Authenticator' },
+const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+
+const HUBS = [
+  'All Facilities',
+  'Central Distribution Hub',
+  'North Distribution Hub',
+  'South Distribution Hub',
+  'East Distribution Hub',
 ];
-const DEFAULT_MATRIX = {
-  'System Admin': ['ALL', 'ALL (Rs. Unlimited)', 'ALL', 'ALL', 'EXPORT / READ', 'FULL'],
-  'Warehouse Manager': ['READ / WRITE', 'APPROVE (≤ Rs. 100K)', 'APPROVE', 'CREATE / CLOSE', 'READ', '— None —'],
-  'Inventory Controller': ['ADJUST / TRANSFER', 'READ ONLY', 'RECEIVE ONLY', 'VERIFY', 'READ', '— None —'],
-  'Procurement Specialist': ['READ', 'CREATE / EDIT', 'READ', 'READ', 'READ', '— None —'],
-  'QA Auditor': ['QUARANTINE / FLAG', 'READ ONLY', 'REJECT / APPROVE', 'INSPECT', 'AUDIT READ / SIGN', '— None —'],
-  'Logistics Dispatcher': ['READ / PICK', 'READ ONLY', 'READ', 'DISPATCH', 'READ', '— None —'],
-};
-const INITIAL_EVENTS = [
-  { type: 'TOKEN_REFRESH_SUCCESS', time: '10:42 AM', message: 'User Stephanie Fernando refreshed SSO JWT bearer via Okta Hayleys Central proxy.', error: false },
-  { type: 'ROLE_POLICY_MODIFIED', time: '09:15 AM', message: 'Adjusted PO ceiling bounds for role Procurement Specialist.', error: false },
-  { type: 'PERMISSION_DENIED', time: '08:52 AM', message: 'User Tomasz Jankowski attempted unauthorized stock write off on SKU-9940.', error: true },
-];
-const PERMISSIONS = ['Inventory (Stock)', 'Purchase Orders', 'Returns & RMA', 'GRN Inbound', 'Audit Logs', 'User Management'];
+
 const cx = (...values) => values.filter(Boolean).join(' ');
-const money = (n) => new Intl.NumberFormat('en-LK').format(n);
 
 export default function UserROles() {
-  const [roles, setRoles] = useState(INITIAL_ROLES);
-  const [users, setUsers] = useState(INITIAL_USERS);
-  const [matrix, setMatrix] = useState(DEFAULT_MATRIX);
-  const [events, setEvents] = useState(INITIAL_EVENTS);
+  const dispatch = useDispatch();
+  const { token, user: currentUser } = useSelector((state) => state.auth);
+
+  // Check current user's granular permissions for actions on this page
+  const canManageUsers = hasPermission(currentUser, 'user:manage');
+  const canManageRoles = hasPermission(currentUser, 'role:manage');
+  const canViewAudit = hasPermission(currentUser, 'audit:view');
+
+  const [roleObjects, setRoleObjects] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [events, setEvents] = useState([
+    {
+      type: 'RBAC_POLICY_ACTIVE',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      message: 'Granular permission enforcement active across all modules.',
+      error: false,
+    },
+  ]);
+
   const [tab, setTab] = useState('members');
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('All Roles');
   const [hubFilter, setHubFilter] = useState('All Facilities');
   const [modal, setModal] = useState(null);
-  const [email, setEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState('Warehouse Manager');
-  const [customName, setCustomName] = useState('');
-  const [customPermissions, setCustomPermissions] = useState([]);
   const [notice, setNotice] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Invite / Create User form state
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [inviteRole, setInviteRole] = useState('');
+
+  // Create / Edit Role Permissions state
+  const [customName, setCustomName] = useState('');
+  const [customDesc, setCustomDesc] = useState('');
+  const [selectedPermKeys, setSelectedPermKeys] = useState(['inventory:view']);
+  const [editingRoleObj, setEditingRoleObj] = useState(null);
+
+  // Edit User Role Assignment state
   const [editUser, setEditUser] = useState(null);
   const [newRole, setNewRole] = useState('');
   const [newHub, setNewHub] = useState('Central Distribution Hub');
-  const [pending, setPending] = useState(2);
 
-  const filtered = useMemo(() => users.filter(u =>
-    `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(query.toLowerCase()) &&
-    (roleFilter === 'All Roles' || u.role === roleFilter) &&
-    (hubFilter === 'All Facilities' || u.hub === hubFilter)
-  ), [users, query, roleFilter, hubFilter]);
+  const authHeaders = useMemo(
+    () => ({
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }),
+    [token]
+  );
 
   function addEvent(type, message, error = false) {
-    setEvents(prev => [{ type, message, error, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }, ...prev]);
+    setEvents((prev) => [
+      {
+        type,
+        message,
+        error,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      },
+      ...prev,
+    ]);
   }
-  function exportAudit() {
-    const csv = [['Event', 'Time', 'Description'], ...events.map(e => [e.type, e.time, e.message])]
-      .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a'); a.href = url; a.download = 'hayleys-security-audit-demo.csv'; a.click();
-    URL.revokeObjectURL(url);
+
+  async function fetchBackendData() {
+    try {
+      const [rolesRes, usersRes] = await Promise.all([
+        fetch(`${API_BASE}/v1/roles`, { headers: authHeaders }),
+        fetch(`${API_BASE}/v1/users`, { headers: authHeaders }),
+      ]);
+
+      if (rolesRes.ok) {
+        const rolesData = await rolesRes.json();
+        setRoleObjects(rolesData);
+        if (rolesData.length > 0 && !inviteRole) {
+          setInviteRole(rolesData[0].role_name);
+        }
+      }
+
+      if (usersRes.ok) {
+        const usersData = await usersRes.json();
+        const mappedUsers = usersData.map((u) => ({
+          user_id: u.user_id,
+          name: u.full_name,
+          email: u.email,
+          phone: u.phone || '',
+          role: u.role_name || 'Unassigned',
+          role_id: u.role_id,
+          hub: u.role_name === 'System Admin' ? 'All Facilities' : 'Central Distribution Hub',
+          activity: u.is_active ? 'Active Account' : 'Deactivated',
+          mfa: 'JWT Bearer Verified',
+          is_active: u.is_active,
+          root: u.user_id === 1,
+        }));
+        setUsers(mappedUsers);
+      }
+    } catch (err) {
+      setErrorMsg('Unable to load roles and users from backend.');
+    }
   }
-  function sendInvite(e) {
+
+  useEffect(() => {
+    fetchBackendData();
+  }, [token]);
+
+  const rolesList = useMemo(() => roleObjects.map((r) => r.role_name), [roleObjects]);
+
+  const filtered = useMemo(
+    () =>
+      users.filter(
+        (u) =>
+          `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(query.toLowerCase()) &&
+          (roleFilter === 'All Roles' || u.role === roleFilter) &&
+          (hubFilter === 'All Facilities' || u.hub === hubFilter)
+      ),
+    [users, query, roleFilter, hubFilter]
+  );
+
+  function togglePermKey(key) {
+    setSelectedPermKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  }
+
+  function toggleModuleGroup(groupPermissions) {
+    const groupKeys = groupPermissions.map((p) => p.key);
+    const allSelected = groupKeys.every((k) => selectedPermKeys.includes(k));
+    if (allSelected) {
+      setSelectedPermKeys((prev) => prev.filter((k) => !groupKeys.includes(k)));
+    } else {
+      setSelectedPermKeys((prev) => Array.from(new Set([...prev, ...groupKeys])));
+    }
+  }
+
+  // Create a new user in PostgreSQL
+  async function sendInvite(e) {
     e.preventDefault();
-    if (!email.trim()) return;
-    addEvent('INVITE_PREPARED_DEMO', `Demo invitation prepared for ${email} as ${inviteRole}. No email was sent.`);
-    setNotice(`Demo invitation prepared for ${email}. No email was sent.`);
-    setEmail(''); setModal(null);
+    setErrorMsg('');
+    if (!email.trim() || !fullName.trim()) return;
+
+    const targetRoleObj = roleObjects.find((r) => r.role_name === inviteRole) || roleObjects[0];
+    if (!targetRoleObj) {
+      setErrorMsg('Please select a valid security role.');
+      return;
+    }
+
+    try {
+      const endpoint = token ? `${API_BASE}/v1/users` : `${API_BASE}/v1/auth/register`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          role_id: targetRoleObj.role_id,
+          full_name: fullName.trim(),
+          email: email.trim().toLowerCase(),
+          password: password || 'Password@123',
+          phone: phone.trim() || null,
+          is_active: true,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to create user.');
+
+      const createdUser = data.user || data;
+      setUsers((prev) => [
+        ...prev,
+        {
+          user_id: createdUser.user_id,
+          name: createdUser.full_name,
+          email: createdUser.email,
+          phone: createdUser.phone,
+          role: createdUser.role_name || targetRoleObj.role_name,
+          role_id: createdUser.role_id,
+          hub: 'Central Distribution Hub',
+          activity: 'Active Account',
+          mfa: 'JWT Bearer Verified',
+          is_active: createdUser.is_active,
+        },
+      ]);
+
+      addEvent('USER_CREATED', `Created user ${createdUser.full_name} (${createdUser.email}) as ${targetRoleObj.role_name}.`);
+      setNotice(`User "${createdUser.full_name}" created with role "${targetRoleObj.role_name}".`);
+      setFullName('');
+      setEmail('');
+      setPassword('');
+      setPhone('');
+      setModal(null);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
   }
-  function createRole(e) {
+
+  // Create a custom role AND save all selected granular permissions to PostgreSQL
+  async function createRole(e) {
     e.preventDefault();
+    setErrorMsg('');
     const name = customName.trim();
-    if (!name || roles.some(r => r.toLowerCase() === name.toLowerCase())) { setNotice('Enter a unique role name.'); return; }
-    setRoles(prev => [...prev, name]);
-    setMatrix(prev => ({ ...prev, [name]: PERMISSIONS.map(p => customPermissions.includes(p) ? 'READ' : '— None —') }));
-    addEvent('CUSTOM_ROLE_CREATED_DEMO', `Custom role ${name} created in the local demo.`);
-    setCustomName(''); setCustomPermissions([]); setModal(null); setNotice(`Custom role “${name}” created in this demo.`);
+    if (!name) return;
+
+    try {
+      // 1. Create the role
+      const res = await fetch(`${API_BASE}/v1/roles`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          role_name: name,
+          description: customDesc.trim() || 'Custom manual permission role',
+          is_active: true,
+        }),
+      });
+      const createdRole = await res.json();
+      if (!res.ok) throw new Error(createdRole.detail || 'Failed to create custom role.');
+
+      // 2. Save selected granular permission_keys to PostgreSQL
+      const permRes = await fetch(`${API_BASE}/v1/roles/${createdRole.role_id}/permissions`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          permission_keys: selectedPermKeys,
+        }),
+      });
+      const updatedRoleWithPerms = await permRes.json();
+      if (!permRes.ok) throw new Error(updatedRoleWithPerms.detail || 'Failed to assign permissions.');
+
+      setRoleObjects((prev) => [...prev, updatedRoleWithPerms]);
+      addEvent(
+        'CUSTOM_ROLE_CREATED',
+        `Role "${name}" created with ${selectedPermKeys.length} manual permissions.`
+      );
+      setCustomName('');
+      setCustomDesc('');
+      setSelectedPermKeys(['inventory:view']);
+      setModal(null);
+      setNotice(`Custom role "${name}" created with ${selectedPermKeys.length} permissions!`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
   }
-  function saveAssignment(e) {
+
+  // Save updated permissions for an existing role
+  async function saveRolePermissions(e) {
+    e.preventDefault();
+    if (!editingRoleObj) return;
+    setErrorMsg('');
+
+    try {
+      const permRes = await fetch(`${API_BASE}/v1/roles/${editingRoleObj.role_id}/permissions`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          permission_keys: selectedPermKeys,
+        }),
+      });
+      const updatedRole = await permRes.json();
+      if (!permRes.ok) throw new Error(updatedRole.detail || 'Failed to update permissions.');
+
+      setRoleObjects((prev) =>
+        prev.map((r) => (r.role_id === updatedRole.role_id ? updatedRole : r))
+      );
+
+      // If the currently logged-in user belongs to this role, update their Redux session immediately
+      if (currentUser && currentUser.role === updatedRole.role_name) {
+        dispatch(
+          setCredentials({
+            token,
+            user: {
+              ...currentUser,
+              permissions: updatedRole.permissions,
+            },
+          })
+        );
+      }
+
+      addEvent(
+        'ROLE_PERMISSIONS_UPDATED',
+        `Updated permissions for role "${updatedRole.role_name}" (${updatedRole.permissions.length} active).`
+      );
+      setNotice(`Permissions updated for "${updatedRole.role_name}".`);
+      setEditingRoleObj(null);
+      setModal(null);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
+  // Update user's assigned role
+  async function saveAssignment(e) {
     e.preventDefault();
     if (!editUser) return;
-    if (editUser.root && newRole !== 'System Admin') { setNotice('The root administrator role cannot be changed in this demo.'); return; }
-    setUsers(prev => prev.map(u => u.email === editUser.email ? { ...u, role: newRole, hub: newHub } : u));
-    addEvent('ROLE_ASSIGNMENT_CHANGED_DEMO', `Updated ${editUser.name}: ${newRole} at ${newHub}.`);
-    setModal(null); setNotice('Demo role assignment updated.');
+    setErrorMsg('');
+
+    const targetRoleObj = roleObjects.find((r) => r.role_name === newRole);
+    if (!targetRoleObj) return;
+
+    try {
+      const res = await fetch(`${API_BASE}/v1/users/${editUser.user_id}`, {
+        method: 'PUT',
+        headers: authHeaders,
+        body: JSON.stringify({
+          role_id: targetRoleObj.role_id,
+          full_name: editUser.name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to update role.');
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.user_id === editUser.user_id
+            ? { ...u, role: newRole, role_id: targetRoleObj.role_id, hub: newHub }
+            : u
+        )
+      );
+      addEvent('ROLE_ASSIGNMENT_CHANGED', `Updated ${editUser.name} to role ${newRole}.`);
+      setModal(null);
+      setNotice(`Role updated for ${editUser.name}.`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
   }
+
+  // Activate or Deactivate user account
+  async function toggleUserActive(targetUser) {
+    if (targetUser.root) {
+      setNotice('Root administrator cannot be deactivated.');
+      return;
+    }
+    const nextActive = targetUser.is_active === false ? true : false;
+
+    try {
+      const res = await fetch(`${API_BASE}/v1/users/${targetUser.user_id}/status`, {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.detail || 'Failed to change user status.');
+      }
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.user_id === targetUser.user_id
+            ? { ...u, is_active: nextActive, activity: nextActive ? 'Active Account' : 'Deactivated' }
+            : u
+        )
+      );
+      addEvent(
+        nextActive ? 'USER_ACTIVATED' : 'USER_DEACTIVATED',
+        `${targetUser.name} was ${nextActive ? 'activated' : 'deactivated'}.`,
+        !nextActive
+      );
+      setNotice(`${targetUser.name} is now ${nextActive ? 'Active' : 'Deactivated'}.`);
+    } catch (err) {
+      setErrorMsg(err.message);
+    }
+  }
+
   const field = 'w-full rounded-xl border border-emerald-100 bg-[#effcf4] px-4 py-3 text-[#10271e] outline-none focus:border-emerald-500';
-  const btn = 'rounded-xl border border-emerald-100 bg-white px-4 py-3 font-semibold text-[#064c34] hover:bg-emerald-50';
+  const btn = 'rounded-xl border border-emerald-100 bg-white px-4 py-2.5 font-semibold text-[#064c34] hover:bg-emerald-50';
   const primary = 'rounded-xl bg-[#005b3d] px-5 py-3 font-semibold text-white hover:bg-[#007c55]';
   const card = 'rounded-2xl border border-[#d5eadf] bg-white shadow-sm';
 
@@ -98,47 +387,498 @@ export default function UserROles() {
       <div className="mx-auto max-w-[1250px]">
         <div className="mb-7 flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
           <div>
-            <p className="mb-2 text-xs font-bold tracking-widest text-[#4e786a]">SECURITY &amp; GOVERNANCE <span className="mx-2">/</span> <span className="text-[#005c40]">ACCESS MATRIX</span></p>
+            <p className="mb-2 text-xs font-bold tracking-widest text-[#4e786a]">
+              SECURITY &amp; GOVERNANCE <span className="mx-2">/</span> <span className="text-[#005c40]">ACCESS MATRIX</span>
+            </p>
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">User Roles &amp; Permissions</h1>
-            <p className="mt-2 max-w-[650px] text-lg leading-relaxed text-[#376b5b]">Manage warehouse staff roles, access privileges, security policies, and team assignments across Hayleys distribution hubs.</p>
+            <p className="mt-2 max-w-[650px] text-lg leading-relaxed text-[#376b5b]">
+              Manually assign granular module and function permissions to roles. Users only see pages and actions explicitly granted to their role.
+            </p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2 lg:w-[235px] lg:flex-col">
-            <button className={btn} onClick={() => setModal('audit')}>◴ &nbsp; Security Audit Trail</button>
-            <button className={btn} onClick={() => setModal('invite')}>♙ &nbsp; Invite User</button>
-            <button className={primary} onClick={() => setModal('create')}>♧ &nbsp; Create Custom Role</button>
+
+          {/* Action buttons are strictly hidden unless the user has the corresponding permission */}
+          <div className="flex shrink-0 flex-wrap gap-2 lg:w-[245px] lg:flex-col">
+            {canViewAudit && (
+              <button className={btn} onClick={() => setModal('audit')}>◴ &nbsp; Security Audit Trail</button>
+            )}
+            {canManageUsers && (
+              <button className={btn} onClick={() => setModal('invite')}>♙ &nbsp; Invite / Add User</button>
+            )}
+            {canManageRoles && (
+              <button
+                className={primary}
+                onClick={() => {
+                  setCustomName('');
+                  setCustomDesc('');
+                  setSelectedPermKeys(['inventory:view']);
+                  setModal('create');
+                }}
+              >
+                ♧ &nbsp; Create Custom Role
+              </button>
+            )}
           </div>
         </div>
-        {notice && <div role="status" className="mb-5 flex justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><span>{notice}</span><button onClick={() => setNotice('')} aria-label="Dismiss notification">✕</button></div>}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div className={cx(card, 'p-6')}><div className="flex justify-between"><div><p className="text-sm font-bold tracking-wide text-[#567e70]">TOTAL ACTIVE USERS</p><p className="mt-3 text-4xl font-extrabold">28 <span className="text-base font-normal text-slate-500">Members</span></p></div><span className="rounded-xl bg-emerald-50 p-4 text-2xl">♧</span></div><div className="mt-8 flex justify-between text-sm text-emerald-700"><b>▦ &nbsp; 4 Global Facilities</b><span className="rounded-full bg-emerald-50 px-3 py-1">+3 this month</span></div></div>
-          <div className={cx(card, 'p-6')}><div className="flex justify-between"><div><p className="text-sm font-bold tracking-wide text-[#567e70]">DEFINED SECURITY ROLES</p><p className="mt-3 text-4xl font-extrabold">{roles.length} <span className="text-base font-normal text-slate-500">Configured</span></p></div><span className="rounded-xl bg-emerald-50 p-4 text-2xl">♢</span></div><div className="mt-8 flex justify-between text-sm text-slate-500"><span>5 Standard • {Math.max(1, roles.length - 5)} Custom</span><span className="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">RBAC v3.4</span></div></div>
-          <div className={cx(card, 'p-6')}><div className="flex justify-between"><div><p className="text-sm font-bold tracking-wide text-[#567e70]">2FA ENFORCEMENT</p><p className="mt-3 text-4xl font-extrabold text-emerald-700">100% <span className="text-base font-normal">Compliant</span></p></div><span className="rounded-xl bg-emerald-50 p-4 text-2xl">♙</span></div><div className="mt-8 flex justify-between text-sm"><span>🟢 FIDO2 / TOTP Mandate</span><span className="text-[#567e70]">Zero Bypass</span></div></div>
-          <div className={cx(card, 'p-6')}><div className="flex justify-between"><div><p className="text-sm font-bold tracking-wide text-[#567e70]">PENDING APPROVALS</p><p className="mt-3 text-4xl font-extrabold text-red-600">{pending} <span className="text-base font-normal text-slate-500">Requests</span></p></div><span className="rounded-xl bg-red-50 p-4 text-2xl">♧</span></div><div className="mt-8 flex justify-between gap-3 text-sm"><span className="text-slate-500">Elevated PO Limit &amp; QA Admin</span><button onClick={() => setModal('approvals')} className="shrink-0 rounded-full bg-red-50 px-3 py-1 font-semibold text-red-700">Review Queue</button></div></div>
+
+        {notice && (
+          <div role="status" className="mb-5 flex justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 font-medium">
+            <span>{notice}</span>
+            <button onClick={() => setNotice('')}>✕</button>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div role="alert" className="mb-5 flex justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 font-medium">
+            <span>{errorMsg}</span>
+            <button onClick={() => setErrorMsg('')}>✕</button>
+          </div>
+        )}
+
+        {/* KPI Cards */}
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className={cx(card, 'p-6')}>
+            <p className="text-sm font-bold tracking-wide text-[#567e70]">TOTAL ACTIVE USERS</p>
+            <p className="mt-3 text-4xl font-extrabold">
+              {users.filter((u) => u.is_active !== false).length}{' '}
+              <span className="text-base font-normal text-slate-500">of {users.length} Registered</span>
+            </p>
+          </div>
+
+          <div className={cx(card, 'p-6')}>
+            <p className="text-sm font-bold tracking-wide text-[#567e70]">DEFINED SECURITY ROLES</p>
+            <p className="mt-3 text-4xl font-extrabold">
+              {roleObjects.length}{' '}
+              <span className="text-base font-normal text-slate-500">Roles in PostgreSQL</span>
+            </p>
+          </div>
+
+          <div className={cx(card, 'p-6')}>
+            <p className="text-sm font-bold tracking-wide text-[#567e70]">YOUR ACTIVE PERMISSIONS</p>
+            <p className="mt-3 text-2xl font-extrabold text-emerald-800">
+              {currentUser?.role === 'System Admin'
+                ? `${ALL_PERMISSIONS_FLAT.length} (Full Admin)`
+                : `${currentUser?.permissions?.length || 0} Functions Granted`}
+            </p>
+            <p className="text-xs text-slate-500 mt-1">Logged in as: {currentUser?.fullName} ({currentUser?.role})</p>
+          </div>
         </div>
+
+        {/* Tabs */}
         <div className={cx(card, 'my-6 flex flex-col gap-3 p-2 lg:flex-row lg:items-center')}>
-          <button onClick={() => setTab('members')} className={cx('flex-1 rounded-xl px-4 py-4 font-semibold', tab === 'members' ? 'bg-[#005b3d] text-white' : 'text-[#345d50] hover:bg-emerald-50')}>♧ &nbsp; Team Members &amp; Role Assignments <span className="ml-2 rounded-full bg-white/20 px-2 text-sm">{users.length}</span></button>
-          <button onClick={() => setTab('matrix')} className={cx('flex-1 rounded-xl px-4 py-4 font-semibold', tab === 'matrix' ? 'bg-[#005b3d] text-white' : 'text-[#345d50] hover:bg-emerald-50')}>▦ &nbsp; Role Permission Matrix <span className="ml-2 rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-800">Interactive</span></button>
-          <div className="px-3 text-xs text-[#527d6c]">RBAC Policy: <b className="ml-2 inline-block rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-[#005b3d]">Strict Least Privilege (v4.1)</b></div>
+          <button
+            onClick={() => setTab('members')}
+            className={cx('flex-1 rounded-xl px-4 py-4 font-semibold', tab === 'members' ? 'bg-[#005b3d] text-white' : 'text-[#345d50] hover:bg-emerald-50')}
+          >
+            ♧ &nbsp; Team Members &amp; Role Assignments ({users.length})
+          </button>
+          <button
+            onClick={() => setTab('matrix')}
+            className={cx('flex-1 rounded-xl px-4 py-4 font-semibold', tab === 'matrix' ? 'bg-[#005b3d] text-white' : 'text-[#345d50] hover:bg-emerald-50')}
+          >
+            ▦ &nbsp; Role Permission Matrix &amp; Manual Function Control ({roleObjects.length})
+          </button>
         </div>
-        {tab === 'members' ? <>
-          <div className={cx(card, 'mb-5 grid grid-cols-1 items-center gap-3 p-5 md:grid-cols-[1.3fr_1fr_1fr_auto]')}>
-            <input aria-label="Filter members" className={field} placeholder="⌕  Filter by name, email, or role" value={query} onChange={e => setQuery(e.target.value)} />
-            <label className="flex items-center gap-2 text-sm font-semibold text-[#527d6c]">Role: <select className={field} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}><option>All Roles</option>{roles.map(r => <option key={r}>{r}</option>)}</select></label>
-            <label className="flex items-center gap-2 text-sm font-semibold text-[#527d6c]">Hub: <select className={field} value={hubFilter} onChange={e => setHubFilter(e.target.value)}>{HUBS.map(h => <option key={h}>{h}</option>)}</select></label>
-            <button className={btn} onClick={() => { setQuery(''); setRoleFilter('All Roles'); setHubFilter('All Facilities'); }}>Reset</button>
+
+        {tab === 'members' ? (
+          <>
+            <div className={cx(card, 'mb-5 grid grid-cols-1 items-center gap-3 p-5 md:grid-cols-[1.5fr_1fr_auto]')}>
+              <input
+                className={field}
+                placeholder="⌕  Filter by name, email, or role..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select className={field} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                <option>All Roles</option>
+                {rolesList.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+              <button className={btn} onClick={fetchBackendData}>⟳ Refresh</button>
+            </div>
+
+            <div className={cx(card, 'overflow-x-auto')}>
+              <table className="w-full min-w-[960px] text-left text-sm">
+                <thead className="bg-[#effcf4] text-xs font-bold tracking-wide text-[#325f51]">
+                  <tr>
+                    <th className="px-5 py-4">USER PROFILE</th>
+                    <th className="px-5 py-4">ASSIGNED ROLE</th>
+                    <th className="px-5 py-4">GRANTED FUNCTIONS</th>
+                    <th className="px-5 py-4">STATUS</th>
+                    {canManageUsers && <th className="px-5 py-4 text-right">ACTIONS</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((u) => {
+                    const userRoleObj = roleObjects.find((r) => r.role_name === u.role);
+                    const permCount = userRoleObj?.permissions?.length || 0;
+                    return (
+                      <tr key={u.email} className="border-t border-[#e1eee7] align-middle">
+                        <td className="px-5 py-5">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-100 text-sm font-bold text-emerald-700">
+                              {u.name.split(' ').map((n) => n[0]).join('').slice(0, 2)}
+                            </div>
+                            <div>
+                              <div className="font-bold">
+                                {u.name} {u.root && <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-800">ROOT</span>}
+                              </div>
+                              <div className="text-xs text-[#527d6c]">{u.email}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5">
+                          <span className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 font-semibold text-[#00623e]">
+                            ♙ &nbsp; {u.role}
+                          </span>
+                        </td>
+                        <td className="px-5">
+                          <span className="text-xs font-bold text-emerald-900 bg-[#effcf4] border border-emerald-200 px-2.5 py-1 rounded-lg">
+                            {permCount} Active Permissions
+                          </span>
+                        </td>
+                        <td className="px-5">
+                          <span className={u.is_active === false ? 'text-red-600 font-bold text-xs' : 'text-emerald-700 font-bold text-xs'}>
+                            ● {u.activity}
+                          </span>
+                        </td>
+                        {canManageUsers && (
+                          <td className="px-5 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                className={btn}
+                                onClick={() => {
+                                  setEditUser(u);
+                                  setNewRole(u.role);
+                                  setNewHub(u.hub);
+                                  setModal('edit');
+                                }}
+                              >
+                                ✎ Change Role
+                              </button>
+                              {!u.root && (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleUserActive(u)}
+                                  className={cx(
+                                    'rounded-xl px-3 py-2.5 text-xs font-bold border',
+                                    u.is_active === false
+                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                      : 'border-red-200 bg-red-50 text-red-700'
+                                  )}
+                                >
+                                  {u.is_active === false ? 'Activate' : 'Deactivate'}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <div className={cx(card, 'p-5 sm:p-7')}>
+            <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 className="text-2xl font-bold">Role Permissions &amp; Function Access Control</h2>
+                <p className="mt-1 text-sm text-[#527d6c]">
+                  View exact permissions assigned to each role. Click &ldquo;Edit Permissions&rdquo; to manually add or remove functions.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              {roleObjects.map((roleObj) => (
+                <div key={roleObj.role_id} className="rounded-xl border border-[#d5eadf] bg-[#f9fdfb] p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 pb-3">
+                    <div>
+                      <h3 className="text-lg font-extrabold text-[#005b3d]">{roleObj.role_name}</h3>
+                      <p className="text-xs text-slate-500">{roleObj.description || 'Custom security role'}</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+                        {roleObj.permissions?.length || 0} / {ALL_PERMISSIONS_FLAT.length} Functions Allowed
+                      </span>
+                      {canManageRoles && (
+                        <button
+                          className={btn}
+                          onClick={() => {
+                            setEditingRoleObj(roleObj);
+                            setSelectedPermKeys(roleObj.permissions || []);
+                            setModal('editRolePerms');
+                          }}
+                        >
+                          ✎ Edit Permissions
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {(roleObj.permissions || []).length === 0 ? (
+                      <span className="text-xs italic text-red-600">No permissions assigned — all modules hidden for this role.</span>
+                    ) : (
+                      (roleObj.permissions || []).map((permKey) => {
+                        const found = ALL_PERMISSIONS_FLAT.find((p) => p.key === permKey);
+                        return (
+                          <span
+                            key={permKey}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-900 shadow-sm"
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                            {found ? found.label : permKey}
+                          </span>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className={cx(card, 'overflow-x-auto')}><table className="w-full min-w-[1020px] text-left text-sm"><thead className="bg-[#effcf4] text-xs font-bold tracking-wide text-[#325f51]"><tr>{['USER PROFILE', 'ASSIGNED ROLE', 'FACILITY / HUB', 'ACCESS SCOPE SUMMARY', 'SECURITY & ACTIVITY', 'ACTIONS'].map(h => <th key={h} className="px-5 py-5">{h}</th>)}</tr></thead><tbody>{filtered.map(u => <tr key={u.email} className="border-t border-[#e1eee7] align-middle"><td className="px-5 py-6"><div className="flex items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-100 text-lg font-bold text-emerald-700">{u.name.split(' ').map(n => n[0]).join('')}</div><div><div className="font-bold">{u.name} {u.root && <span className="rounded bg-emerald-100 px-2 py-1 text-xs text-emerald-800">ROOT</span>}</div><div className="mt-1 text-xs text-[#527d6c]">{u.email}</div></div></div></td><td className="px-5"><span className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-2 font-semibold text-[#00623e]">♙ &nbsp; {u.role}</span></td><td className="px-5">♧ &nbsp; {u.hub === 'All Facilities' ? 'All Facilities (Global)' : u.hub}</td><td className="max-w-[250px] px-5 py-5"><div className="font-medium">{u.scope}</div><div className="mt-1 text-xs leading-relaxed text-[#527d6c]">{u.detail}</div></td><td className="px-5"><div className="text-emerald-700">● {u.activity}</div><div className="mt-2 text-xs text-[#527d6c]">✓ {u.mfa}</div></td><td className="px-5"><button title="Edit role assignment" className={btn} onClick={() => { setEditUser(u); setNewRole(u.role); setNewHub(u.hub); setModal('edit'); }}>✎ Edit</button></td></tr>)}{filtered.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-slate-500">No matching team members.</td></tr>}</tbody></table></div>
-        </> : <div className={cx(card, 'p-5 sm:p-7')}><h2 className="text-2xl font-bold">Role-Based Access Control (RBAC) Entitlement Matrix</h2><p className="mt-1 text-[#527d6c]">Global operational privilege mapping for system modules, automated transactions, and approval chains across Hayleys facilities.</p><div className="mt-6 overflow-x-auto"><table className="w-full min-w-[860px] text-left text-sm"><thead className="bg-[#effcf4] text-xs font-bold text-[#325f51]"><tr><th className="px-4 py-5">SECURITY ROLE</th>{PERMISSIONS.map(p => <th className="px-3 py-5 text-center" key={p}>{p.toUpperCase()}</th>)}</tr></thead><tbody>{roles.map(r => <tr className="border-t border-[#e1eee7]" key={r}><th className="px-4 py-6 font-semibold">{r}</th>{(matrix[r] || []).map((permission, i) => <td key={i} className="px-3 py-5 text-center"><span className={cx('inline-block rounded px-2 py-1 font-semibold', permission.includes('None') ? 'text-slate-400' : permission.includes('QUARANTINE') ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')}>{permission}</span></td>)}</tr>)}</tbody></table></div><p className="mt-5 text-xs text-[#527d6c]">Reference matrix only. Actual access must be enforced on the server, not through this UI.</p></div>}
+        )}
       </div>
-      {modal && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001d13]/55 p-4" onMouseDown={e => { if (e.target === e.currentTarget) setModal(null); }}>
-        {modal === 'audit' ? <div role="dialog" aria-modal="true" aria-label="Security audit trail" className="absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col bg-white shadow-2xl"><div className="flex items-center justify-between border-b border-emerald-100 bg-[#effcf4] px-5 py-6"><h2 className="text-xl font-bold">◴ &nbsp; Hayleys IAM Security Audit Trail</h2><button aria-label="Close" onClick={() => setModal(null)}>✕</button></div><div className="flex-1 space-y-4 overflow-y-auto p-5">{events.map((ev, i) => <div key={i} className={cx('rounded-xl border p-4', ev.error ? 'border-red-200 bg-red-50' : 'border-emerald-100 bg-emerald-50')}><div className="flex justify-between gap-3 text-sm"><b className={ev.error ? 'text-red-700' : 'text-emerald-700'}>{ev.type}</b><span className="shrink-0 text-slate-500">{ev.time}</span></div><p className="mt-2 text-sm leading-relaxed">{ev.message}</p></div>)}</div><div className="flex justify-end border-t bg-[#effcf4] p-5"><button className={primary} onClick={exportAudit}>Export Audit Log</button></div></div> :
-        <div role="dialog" aria-modal="true" aria-label={modal === 'invite' ? 'Invite warehouse personnel' : modal === 'create' ? 'Create custom role' : modal === 'edit' ? 'Edit user role' : 'Review approvals'} className="w-full max-w-[560px] rounded-2xl bg-white p-7 shadow-2xl"><div className="mb-6 flex items-center justify-between border-b border-emerald-100 pb-5"><h2 className="text-xl font-bold">{modal === 'invite' ? 'Invite Warehouse Personnel' : modal === 'create' ? 'Create Custom Security Role' : modal === 'edit' ? 'Edit Role Assignment' : 'Pending Approval Requests'}</h2><button onClick={() => setModal(null)} aria-label="Close">✕</button></div>
-          {modal === 'invite' && <form onSubmit={sendInvite} className="space-y-5"><label className="block text-xs font-bold text-[#527d6c]">WORK EMAIL ADDRESS<input required type="email" className={cx(field, 'mt-2')} placeholder="colleague@hayleys.com" value={email} onChange={e => setEmail(e.target.value)} /></label><label className="block text-xs font-bold text-[#527d6c]">TARGET SECURITY ROLE<select className={cx(field, 'mt-2')} value={inviteRole} onChange={e => setInviteRole(e.target.value)}>{roles.map(r => <option key={r}>{r}</option>)}</select></label><p className="text-xs text-slate-500">Demo only: Send Invite records a local event but does not send email.</p><div className="flex justify-end gap-2 border-t pt-4"><button type="button" className={btn} onClick={() => setModal(null)}>Cancel</button><button type="submit" className={primary}>Send Invite</button></div></form>}
-          {modal === 'create' && <form onSubmit={createRole} className="space-y-5"><label className="block text-xs font-bold text-[#527d6c]">ROLE NAME<input required className={cx(field, 'mt-2')} placeholder="e.g. Regional Operations Lead" value={customName} onChange={e => setCustomName(e.target.value)} /></label><div><p className="mb-3 text-xs font-bold text-[#527d6c]">ALLOWED MODULES (DEMO READ ACCESS)</p><div className="grid gap-3 sm:grid-cols-2">{PERMISSIONS.map(p => <label key={p} className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm"><input type="checkbox" checked={customPermissions.includes(p)} onChange={e => setCustomPermissions(prev => e.target.checked ? [...prev, p] : prev.filter(x => x !== p))} />{p}</label>)}</div></div><div className="flex justify-end gap-2 border-t pt-4"><button type="button" className={btn} onClick={() => setModal(null)}>Cancel</button><button type="submit" className={primary}>Create Role</button></div></form>}
-          {modal === 'edit' && <form onSubmit={saveAssignment} className="space-y-5"><p className="font-semibold">{editUser?.name}</p><label className="block text-xs font-bold text-[#527d6c]">ASSIGNED ROLE<select className={cx(field, 'mt-2')} value={newRole} onChange={e => setNewRole(e.target.value)} disabled={editUser?.root}>{roles.map(r => <option key={r}>{r}</option>)}</select></label><label className="block text-xs font-bold text-[#527d6c]">FACILITY / HUB<select className={cx(field, 'mt-2')} value={newHub} onChange={e => setNewHub(e.target.value)}>{HUBS.map(h => <option key={h}>{h}</option>)}</select></label><div className="flex justify-end gap-2 border-t pt-4"><button type="button" className={btn} onClick={() => setModal(null)}>Cancel</button><button type="submit" className={primary}>Save Changes</button></div></form>}
-          {modal === 'approvals' && <div className="space-y-4"><p className="text-sm text-slate-500">Demo requests — approvals do not change backend permissions.</p>{['Elevated Purchase Order Limit', 'QA Administrator Access'].slice(0, pending).map(item => <div key={item} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><b>{item}</b><div className="flex gap-2"><button className={btn} onClick={() => { setPending(p => Math.max(0, p - 1)); addEvent('APPROVAL_REJECTED_DEMO', `${item} rejected in demo.`); setModal(null); }}>Reject</button><button className={primary} onClick={() => { setPending(p => Math.max(0, p - 1)); addEvent('APPROVAL_ACCEPTED_DEMO', `${item} approved in demo.`); setModal(null); }}>Approve</button></div></div>)}{pending === 0 && <p>No pending requests.</p>}</div>}
-        </div>}
-      </div>}
+
+      {/* Modals */}
+      {modal && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001d13]/60 p-4"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setModal(null);
+          }}
+        >
+          {modal === 'audit' ? (
+            <div className="w-full max-w-[560px] rounded-2xl bg-white p-6 shadow-2xl max-h-[85vh] overflow-y-auto">
+              <div className="flex items-center justify-between border-b pb-4 mb-4">
+                <h2 className="text-xl font-bold">◴ Security Audit Trail</h2>
+                <button onClick={() => setModal(null)}>✕</button>
+              </div>
+              <div className="space-y-3">
+                {events.map((ev, i) => (
+                  <div key={i} className={cx('rounded-xl border p-3', ev.error ? 'border-red-200 bg-red-50' : 'border-emerald-100 bg-emerald-50')}>
+                    <div className="flex justify-between text-xs font-bold">
+                      <span>{ev.type}</span>
+                      <span>{ev.time}</span>
+                    </div>
+                    <p className="mt-1 text-sm">{ev.message}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="w-full max-w-[780px] rounded-2xl bg-white p-7 shadow-2xl max-h-[90vh] overflow-y-auto">
+              <div className="mb-5 flex items-center justify-between border-b border-emerald-100 pb-4">
+                <h2 className="text-xl font-bold">
+                  {modal === 'invite'
+                    ? 'Create / Invite Warehouse User'
+                    : modal === 'create'
+                    ? 'Create Custom Role & Select Manual Permissions'
+                    : modal === 'editRolePerms'
+                    ? `Edit Manual Permissions: ${editingRoleObj?.role_name}`
+                    : 'Change User Role Assignment'}
+                </h2>
+                <button onClick={() => setModal(null)}>✕</button>
+              </div>
+
+              {modal === 'invite' && (
+                <form onSubmit={sendInvite} className="space-y-4">
+                  <label className="block text-xs font-bold text-[#527d6c]">
+                    FULL NAME
+                    <input
+                      required
+                      className={cx(field, 'mt-1')}
+                      placeholder="e.g. Kasun Jayawardena"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                    />
+                  </label>
+                  <label className="block text-xs font-bold text-[#527d6c]">
+                    WORK EMAIL ADDRESS
+                    <input
+                      required
+                      type="email"
+                      className={cx(field, 'mt-1')}
+                      placeholder="kasun@hayleys.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block text-xs font-bold text-[#527d6c]">
+                      INITIAL PASSWORD
+                      <input
+                        required
+                        type="password"
+                        minLength={8}
+                        className={cx(field, 'mt-1')}
+                        placeholder="Min. 8 characters"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </label>
+                    <label className="block text-xs font-bold text-[#527d6c]">
+                      PHONE NUMBER
+                      <input
+                        className={cx(field, 'mt-1')}
+                        placeholder="+94771234567"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <label className="block text-xs font-bold text-[#527d6c]">
+                    ASSIGN SECURITY ROLE
+                    <select
+                      className={cx(field, 'mt-1')}
+                      value={inviteRole}
+                      onChange={(e) => setInviteRole(e.target.value)}
+                    >
+                      {rolesList.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="flex justify-end gap-2 border-t pt-4">
+                    <button type="button" className={btn} onClick={() => setModal(null)}>Cancel</button>
+                    <button type="submit" className={primary}>Create User Account</button>
+                  </div>
+                </form>
+              )}
+
+              {(modal === 'create' || modal === 'editRolePerms') && (
+                <form onSubmit={modal === 'create' ? createRole : saveRolePermissions} className="space-y-5">
+                  {modal === 'create' && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <label className="block text-xs font-bold text-[#527d6c]">
+                        ROLE NAME
+                        <input
+                          required
+                          className={cx(field, 'mt-1')}
+                          placeholder="e.g. Junior Stock Clerk"
+                          value={customName}
+                          onChange={(e) => setCustomName(e.target.value)}
+                        />
+                      </label>
+                      <label className="block text-xs font-bold text-[#527d6c]">
+                        ROLE DESCRIPTION
+                        <input
+                          className={cx(field, 'mt-1')}
+                          placeholder="Describe allowed duties..."
+                          value={customDesc}
+                          onChange={(e) => setCustomDesc(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <p className="text-xs font-bold text-[#005b3d] uppercase tracking-wider">
+                        Select Allowed Pages &amp; Manual Functions ({selectedPermKeys.length} Selected)
+                      </p>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPermKeys(ALL_PERMISSIONS_FLAT.map((p) => p.key))}
+                          className="rounded-lg bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900 hover:bg-emerald-200"
+                        >
+                          Select All ({ALL_PERMISSIONS_FLAT.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPermKeys([])}
+                          className="rounded-lg bg-red-50 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-100"
+                        >
+                          Clear All
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4 max-h-[420px] overflow-y-auto pr-1">
+                      {PERMISSION_GROUPS.map((group) => {
+                        const groupKeys = group.permissions.map((p) => p.key);
+                        const allChecked = groupKeys.every((k) => selectedPermKeys.includes(k));
+                        return (
+                          <div key={group.module} className="rounded-xl border border-emerald-100 bg-[#f7fcfa] p-4">
+                            <div className="flex items-center justify-between border-b border-emerald-100 pb-2 mb-3">
+                              <span className="text-xs font-extrabold text-[#005b3d] uppercase">{group.module}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleModuleGroup(group.permissions)}
+                                className="text-[11px] font-bold text-emerald-700 hover:underline"
+                              >
+                                {allChecked ? 'Unselect Module' : 'Select Entire Module'}
+                              </button>
+                            </div>
+                            <div className="grid gap-2.5 sm:grid-cols-2">
+                              {group.permissions.map((perm) => (
+                                <label
+                                  key={perm.key}
+                                  className={cx(
+                                    'flex items-start gap-2.5 rounded-lg border p-2.5 text-xs cursor-pointer transition',
+                                    selectedPermKeys.includes(perm.key)
+                                      ? 'border-[#005b3d] bg-emerald-50/90 font-bold text-[#0b251c]'
+                                      : 'border-gray-200 bg-white text-slate-600'
+                                  )}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 accent-[#005b3d]"
+                                    checked={selectedPermKeys.includes(perm.key)}
+                                    onChange={() => togglePermKey(perm.key)}
+                                  />
+                                  <div>
+                                    <div>{perm.label}</div>
+                                    <div className="text-[10px] font-mono text-slate-400">{perm.key}</div>
+                                  </div>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end gap-2 border-t pt-4">
+                    <button type="button" className={btn} onClick={() => setModal(null)}>Cancel</button>
+                    <button type="submit" className={primary}>
+                      {modal === 'create' ? 'Create Role & Save Permissions' : 'Save Updated Permissions'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {modal === 'edit' && (
+                <form onSubmit={saveAssignment} className="space-y-4">
+                  <p className="font-bold text-base">{editUser?.name} ({editUser?.email})</p>
+                  <label className="block text-xs font-bold text-[#527d6c]">
+                    ASSIGNED SECURITY ROLE
+                    <select
+                      className={cx(field, 'mt-1')}
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value)}
+                      disabled={editUser?.root}
+                    >
+                      {rolesList.map((r) => (
+                        <option key={r} value={r}>{r}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="flex justify-end gap-2 border-t pt-4">
+                    <button type="button" className={btn} onClick={() => setModal(null)}>Cancel</button>
+                    <button type="submit" className={primary}>Save Role Assignment</button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
