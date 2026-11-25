@@ -28,6 +28,34 @@ const initialForm = {
   agreed: false,
 };
 
+function validatePasswordComplexity(password) {
+  if (password.length < 8) {
+    return 'Password must contain at least 8 characters.';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Password must contain at least one lowercase letter.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Password must contain at least one uppercase letter.';
+  }
+  if (!/[0-9]/.test(password)) {
+    return 'Password must contain at least one number.';
+  }
+  if (!/[!@#$%^&*]/.test(password) && !/[^A-Za-z0-9\s]/.test(password)) {
+    return 'Password must contain at least one symbol.';
+  }
+  return '';
+}
+
+function getPasswordChecks(password) {
+  return [
+    { label: 'At least 8 characters', met: password.length >= 8 },
+    { label: 'Uppercase and lowercase letters', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
+    { label: 'At least one number', met: /[0-9]/.test(password) },
+    { label: 'At least one symbol', met: /[^A-Za-z0-9\s]/.test(password) },
+  ];
+}
+
 export default function SignUp() {
   const navigate = useNavigate();
   const [form, setForm] = useState(initialForm);
@@ -39,13 +67,14 @@ export default function SignUp() {
     setError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSuccess('');
 
-    if (form.password.length < 8) {
-      setError('Password must contain at least 8 characters.');
+    const passwordError = validatePasswordComplexity(form.password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -59,11 +88,27 @@ export default function SignUp() {
       return;
     }
 
-    // Frontend demonstration only.
-    // No account is created or stored.
-    setSuccess(
-      'Registration form validated successfully. Demo only: no account was created. Contact your administrator for account provisioning.'
-    );
+    try {
+      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+      const response = await fetch(`${apiBaseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          full_name: form.name,
+          email: form.email,
+          password: form.password,
+          confirm_password: form.confirmPassword,
+          role_name: form.role,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || 'Unable to register account.');
+      }
+      setSuccess(data.message);
+    } catch (submitError) {
+      setError(submitError.message || 'Unable to register account.');
+    }
   };
 
   const inputClass =
@@ -227,12 +272,24 @@ export default function SignUp() {
                 <input
                   type="password"
                   className={inputClass}
-                  placeholder="Min. 8 characters"
+                  placeholder="Strong password"
                   autoComplete="new-password"
                   value={form.password}
                   onChange={(e) => update('password', e.target.value)}
                   required
                 />
+                {form.password && (
+                  <ul className="mt-2 space-y-1 text-xs">
+                    {getPasswordChecks(form.password).map((check) => (
+                      <li
+                        key={check.label}
+                        className={check.met ? 'text-emerald-700' : 'text-slate-500'}
+                      >
+                        {check.met ? '✓' : '○'} {check.label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div>

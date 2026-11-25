@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { clearAuthentication } from '../auth'
 import hayleysLogo from './icon/Hayleys_Logo.jpg'
 
 const operationsLinks = [
@@ -12,6 +13,15 @@ const operationsLinks = [
 ]
 
 function NavBar() {
+  const navigate = useNavigate()
+
+  function handleSignOut() {
+    if (window.confirm('Are you sure you want to sign out or switch accounts?')) {
+      clearAuthentication()
+      navigate('/login', { replace: true })
+    }
+  }
+
   return (
     <aside className="sidebar" id="main-navigation">
       {/* Brand link takes the user back to the dashboard. */}
@@ -50,10 +60,10 @@ function NavBar() {
           <span className="nav-icon" aria-hidden="true">⚙</span>
           <span className="nav-label">Settings</span>
         </NavLink>
-        <div className="sign-out">
+        <button type="button" className="sign-out" onClick={handleSignOut} aria-label="Sign out or switch account">
           <span className="nav-icon" aria-hidden="true">↪</span>
           <span>Sign Out / Switch</span>
-        </div>
+        </button>
       </div>
     </aside>
   )
