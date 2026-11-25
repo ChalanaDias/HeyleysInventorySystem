@@ -1,6 +1,7 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { setAuthenticatedSession } from '../auth';
 
 const features = [
   {
@@ -86,7 +87,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (!email.trim() || !password) {
@@ -97,15 +98,38 @@ export default function Login() {
     setLoading(true);
     setNotice('');
 
-    window.setTimeout(() => {
+    if (mode === 'signup') {
       setLoading(false);
+      setNotice('Demo only: Account registration requires IT administrator approval. No request was sent.');
+      return;
+    }
 
-      if (mode === 'signup') {
-        setNotice('Demo only: Account registration requires IT administrator approval. No request was sent.');
-      } else {
-        navigate('/inventory');
+    try {
+      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+      const response = await fetch(`${apiBaseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Invalid email or password.');
       }
-    }, 600);
+
+      setAuthenticatedSession(data.access_token, {
+        userId: data.user_id,
+        fullName: data.full_name,
+        email: data.email,
+        role: data.role,
+      });
+      navigate('/inventory');
+    } catch (error) {
+      setNotice(error.message || 'Unable to sign in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   const inputWrap =
