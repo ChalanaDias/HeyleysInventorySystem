@@ -163,6 +163,16 @@ body {
 
 .sign-out {
   color: #ff8e9a;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sign-out:hover {
+  color: #fff;
+  background: #562331;
 }
 
 @media (max-width: 700px) {

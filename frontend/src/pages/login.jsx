@@ -1,10 +1,7 @@
 // frontend/src/pages/login.jsx
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
-import { setCredentials } from '../store/slices/authSlice';
-
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import { setAuthenticatedSession } from '../auth';
 
 const features = [
   {
@@ -108,15 +105,18 @@ export default function Login() {
     setLoading(true);
     setNotice('');
 
+    if (mode === 'signup') {
+      setLoading(false);
+      setNotice('Demo only: Account registration requires IT administrator approval. No request was sent.');
+      return;
+    }
+
     try {
-      // Authenticate against FastAPI backend endpoint
-      const response = await fetch(`${API_BASE}/v1/auth/login`, {
+      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+      const response = await fetch(`${apiBaseUrl}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: email.trim(),
-          password,
-        }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
 
       const data = await response.json();
@@ -125,26 +125,15 @@ export default function Login() {
         throw new Error(data.detail || 'Invalid email or password.');
       }
 
-      // Save authenticated user profile and JWT token in Redux store
-      dispatch(
-        setCredentials({
-          token: data.access_token,
-          user: {
-            userId: data.user.user_id,
-            fullName: data.user.full_name,
-            email: data.user.email,
-            phone: data.user.phone,
-            isActive: data.user.is_active,
-            roleId: data.user.role_id,
-            role: data.user.role_name,
-            permissions: data.user.permissions || [],
-          },
-        })
-      );
-
+      setAuthenticatedSession(data.access_token, {
+        userId: data.user_id,
+        fullName: data.full_name,
+        email: data.email,
+        role: data.role,
+      });
       navigate('/inventory');
     } catch (error) {
-      setNotice(error.message || 'Unable to connect to authentication server.');
+      setNotice(error.message || 'Unable to sign in. Please try again.');
     } finally {
       setLoading(false);
     }
