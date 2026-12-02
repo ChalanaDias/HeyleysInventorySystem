@@ -3,17 +3,17 @@ import { useSelector, useDispatch } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { logout } from '../store/slices/authSlice'
 import './Header.css'
+import { useNavigate } from 'react-router-dom'
+import { clearAuthentication } from '../auth'
 
 function Header() {
-  const dispatch = useDispatch()
   const navigate = useNavigate()
 
-  // Read logged-in user and active hub from Redux store
-  const { user, activeHub } = useSelector((state) => state.auth)
-
-  const handleSignOut = () => {
-    dispatch(logout())
-    navigate('/login')
+  function handleSignOut() {
+    if (window.confirm('Are you sure you want to sign out of Hayleys IMS?')) {
+      clearAuthentication()
+      navigate('/login', { replace: true })
+    }
   }
 
   return (
@@ -53,12 +53,9 @@ function Header() {
             </svg>
           </span>
 
-          <button
-            className="header-icon-button sign-out-button"
-            type="button"
-            aria-label="Sign out"
-            onClick={handleSignOut}
-          >
+          {/* Sign-out affordance shown beside the account details on larger screens.
+              Connect an authentication action here when sign-out behavior is implemented. */}
+          <button className="header-icon-button sign-out-button" type="button" aria-label="Sign out" onClick={handleSignOut}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10 17l5-5-5-5M15 12H3M13 4h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
             </svg>
