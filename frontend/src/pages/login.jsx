@@ -80,7 +80,6 @@ function Icon({ name, size = 18 }) {
 
 export default function Login() {
   const navigate = useNavigate();
-  const dispatch = useDispatch();
 
   const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('admin@hayleys.com');
