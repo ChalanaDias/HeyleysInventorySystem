@@ -1,6 +1,7 @@
 # HAYLEYS CONSUMER - INVENTORY MANAGEMENT SYSTEM
 # File: backend/app/main.py
 
+import os
 import sys
 from pathlib import Path
 
@@ -213,9 +214,22 @@ app = FastAPI(
     version="1.0.0",
 )
 
+# Allowed frontend origins for local development and production deployment
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+# Optionally include a custom production frontend URL from environment variables
+frontend_url = os.getenv("FRONTEND_URL")
+if frontend_url:
+    allowed_origins.append(frontend_url.rstrip("/"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
+    # Automatically allow all Vercel production and preview deployment URLs
+    allow_origin_regex=r"^https://.*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
