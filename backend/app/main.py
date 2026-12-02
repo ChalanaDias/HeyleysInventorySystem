@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from HeyleysInventorySystem.backend.app.api.v1.api import api_router
 from HeyleysInventorySystem.backend.app.db.database import engine, get_db
 from HeyleysInventorySystem.backend.app.models.base import Base
 from HeyleysInventorySystem.backend.app.models.security import Role, User

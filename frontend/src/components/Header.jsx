@@ -1,13 +1,12 @@
 // frontend/src/components/Header.jsx
-import { useSelector, useDispatch } from 'react-redux'
+import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
-import { logout } from '../store/slices/authSlice'
 import './Header.css'
-import { useNavigate } from 'react-router-dom'
 import { clearAuthentication } from '../auth'
 
 function Header() {
   const navigate = useNavigate()
+  const { user, activeHub } = useSelector((state) => state.auth)
 
   function handleSignOut() {
     if (window.confirm('Are you sure you want to sign out of Hayleys IMS?')) {
