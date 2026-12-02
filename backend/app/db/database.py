@@ -6,6 +6,7 @@
 # ORM: SQLAlchemy
 
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -18,7 +19,7 @@ from HeyleysInventorySystem.backend.app.models.base import Base
 
 # 1. LOAD ENVIRONMENT VARIABLES
 
-load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 # 2. DATABASE CONFIGURATION
