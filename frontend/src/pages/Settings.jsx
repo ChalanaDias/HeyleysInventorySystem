@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { clearAuthentication } from '../auth';
 
 const SVG = {
   CheckCircle: () => (
@@ -143,7 +144,8 @@ export default function Settings() {
 
   const handleSignOut = () => {
     if (window.confirm('Are you sure you want to sign out of Hayleys IMS?')) {
-      navigate('/login');
+      clearAuthentication();
+      navigate('/login', { replace: true });
     }
   };
 
@@ -326,7 +328,7 @@ export default function Settings() {
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => alert('SSO Profile management dialog launched.')}
+                  onClick={() => navigate('/signup')}
                   className="px-3.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 shadow-sm transition-colors"
                 >
                   Switch / Register
