@@ -15,8 +15,8 @@ COPY backend /app/HeyleysInventorySystem/backend
 # Set PYTHONPATH so Python resolves the root package
 ENV PYTHONPATH=/app
 
-# Hugging Face Spaces requires containers to listen on port 7860
-EXPOSE 7860
+# Render uses the PORT environment variable (defaults to 10000)
+EXPOSE 10000
 
-# Start FastAPI server with Uvicorn
-CMD ["uvicorn", "HeyleysInventorySystem.backend.app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+# Start FastAPI server with Uvicorn bound to Render's dynamic PORT
+CMD ["sh", "-c", "uvicorn HeyleysInventorySystem.backend.app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
