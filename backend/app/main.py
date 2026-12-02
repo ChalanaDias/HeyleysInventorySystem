@@ -214,16 +214,18 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# Allowed frontend origins for local development and production deployment
+# Allowed frontend origins for local development and Vercel production deployment
 allowed_origins = [
     "http://localhost:5173",
+    "http://localhost:3000",
     "http://127.0.0.1:5173",
+    "https://heyleysinventorysystem-frontend.vercel.app",
 ]
 
 # Optionally include a custom production frontend URL from environment variables
-frontend_url = os.getenv("FRONTEND_URL")
-if frontend_url:
-    allowed_origins.append(frontend_url.rstrip("/"))
+frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+if frontend_url and frontend_url not in allowed_origins:
+    allowed_origins.append(frontend_url)
 
 app.add_middleware(
     CORSMiddleware,
