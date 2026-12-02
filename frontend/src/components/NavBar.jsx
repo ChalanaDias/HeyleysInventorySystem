@@ -1,5 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
+import { useSelector } from 'react-redux'
 import { clearAuthentication } from '../auth'
+import { hasPermission } from '../utils/permissions'
 import hayleysLogo from './icon/Hayleys_Logo.jpg'
 
 // Map each navigation item to its required granular permission(s)
@@ -15,6 +17,9 @@ const operationsLinks = [
 
 function NavBar() {
   const navigate = useNavigate()
+  const { user, activeHub } = useSelector((state) => state.auth)
+  const allowedLinks = operationsLinks.filter(({ permission }) => hasPermission(user, permission))
+  const homePath = allowedLinks[0]?.to || '/login'
 
   function handleSignOut() {
     if (window.confirm('Are you sure you want to sign out or switch accounts?')) {
@@ -65,19 +70,6 @@ function NavBar() {
           </NavLink>
         )}
 
-        <div
-          className="sign-out"
-          role="button"
-          tabIndex={0}
-          onClick={handleSignOut}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') handleSignOut()
-          }}
-          style={{ cursor: 'pointer' }}
-        >
-          <span className="nav-icon" aria-hidden="true">⚙</span>
-          <span className="nav-label">Settings</span>
-        </NavLink>
         <button type="button" className="sign-out" onClick={handleSignOut} aria-label="Sign out or switch account">
           <span className="nav-icon" aria-hidden="true">↪</span>
           <span>Sign Out / Switch</span>
