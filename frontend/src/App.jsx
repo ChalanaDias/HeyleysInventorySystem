@@ -12,6 +12,11 @@ import PurchaseOrder from './pages/PurchaseOrder.jsx';
 import POSOrderEntry from './pages/POSOrderEntry.jsx';
 import UserRoles from './pages/UserROles.jsx';
 import Settings from './pages/Settings.jsx';
+import { isAuthenticated } from './auth.js';
+
+function ProtectedRoute({ children }) {
+  return isAuthenticated() ? children : <Navigate to="/login" replace />;
+}
 
 function AppLayout({ children }) {
   return (
@@ -36,72 +41,88 @@ function App() {
       <Route
         path="/dashboard"
         element={
-          <AppLayout>
-            <Dashboard />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Dashboard />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/inventory"
         element={
-          <AppLayout>
-            <Inventory />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Inventory />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/ai-forecast"
         element={
-          <AppLayout>
-            <AiForecast />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <AiForecast />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/purchase-orders"
         element={
-          <AppLayout>
-            <PurchaseOrder />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <PurchaseOrder />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/returns"
         element={
-          <AppLayout>
-            <Returns />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Returns />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/pos-order-entry"
         element={
-          <AppLayout>
-            <POSOrderEntry />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <POSOrderEntry />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/user-roles"
         element={
-          <AppLayout>
-            <UserRoles />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <UserRoles />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
       <Route
         path="/settings"
         element={
-          <AppLayout>
-            <Settings />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Settings />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
