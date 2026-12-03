@@ -11,8 +11,7 @@ from HeyleysInventorySystem.backend.app.models.base import Base
 
 # 1. LOAD ENVIRONMENT VARIABLES
 
-BACKEND_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
-load_dotenv(dotenv_path=BACKEND_ENV_PATH, override=False)
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 
 # 2. DATABASE CONFIGURATION

@@ -1,53 +1,72 @@
-// HAYLEYS CONSUMER - STOCKPULSE IMS
-// Redux slice managing authentication token, user profile, and active distribution hub.
-
 import { createSlice } from '@reduxjs/toolkit';
 
-// Restore persisted session data from localStorage on page reload
-const savedUser = localStorage.getItem('hayleys_user');
-const savedToken = localStorage.getItem('access_token');
+function loadStoredJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const savedToken = localStorage.getItem('access_token') || null;
 
 const initialState = {
-  // Start with null rather than a hardcoded demo user
-  user: savedUser ? JSON.parse(savedUser) : null,
-  token: savedToken || null,
+  token: savedToken,
+  user: loadStoredJson('hayleys_user', null),
   isAuthenticated: Boolean(savedToken),
-  // Default active warehouse/distribution hub
-  activeHub: {
+  activeHub: loadStoredJson('hayleys_active_hub', {
     id: 1,
-    code: 'central',
-    name: 'Central Distribution Hub',
-  },
+    name: 'Central Distribution Hub A',
+  }),
 };
 
 const authSlice = createSlice({
   name: 'auth',
+
   initialState,
+
   reducers: {
     // Save authenticated user and JWT token in Redux state and localStorage
     setCredentials: (state, action) => {
-      const { user, token } = action.payload;
-      state.user = user;
+      const { token, user } = action.payload;
       state.token = token;
+      state.user = user;
       state.isAuthenticated = Boolean(token);
-      localStorage.setItem('hayleys_user', JSON.stringify(user));
-      localStorage.setItem('access_token', token);
+
+      if (token) {
+        localStorage.setItem('access_token', token);
+        localStorage.setItem('hayleys_ims_authenticated', 'true');
+      }
+      if (user) {
+        localStorage.setItem('hayleys_user', JSON.stringify(user));
+      }
     },
-    // Switch the currently active distribution hub
+
     setActiveHub: (state, action) => {
       state.activeHub = action.payload;
+      if (action.payload) {
+        localStorage.setItem('hayleys_active_hub', JSON.stringify(action.payload));
+      }
     },
-    // Clear all session data on logout
+
     logout: (state) => {
-      state.user = null;
       state.token = null;
+      state.user = null;
       state.isAuthenticated = false;
-      localStorage.removeItem('hayleys_user');
+
       localStorage.removeItem('access_token');
+      localStorage.removeItem('hayleys_user');
+      localStorage.removeItem('hayleys_ims_authenticated');
       sessionStorage.clear();
     },
   },
 });
 
-export const { setCredentials, setActiveHub, logout } = authSlice.actions;
+export const {
+  setCredentials,
+  setActiveHub,
+  logout,
+} = authSlice.actions;
+
 export default authSlice.reducer;
