@@ -2,10 +2,14 @@
 import axios from 'axios';
 
 // One shared API configuration for the entire frontend.
-// The base URL points to FastAPI, not the Vite server.
-
-const API_BASE_URL =
+// Remove an optional API prefix because endpoint paths include "/api/v1".
+const rawApiBaseUrl =
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+
+const API_BASE_URL = rawApiBaseUrl
+  .trim()
+  .replace(/\/+$/, '')
+  .replace(/\/api(?:\/v1)?$/, '');
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
