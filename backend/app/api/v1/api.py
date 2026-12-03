@@ -11,6 +11,7 @@ from HeyleysInventorySystem.backend.app.api.v1.endpoints import (
     returns,
     dashboard,
     settings,
+    forecast,
 )
 
 api_router = APIRouter()
@@ -35,3 +36,6 @@ api_router.include_router(dashboard.router)
 
 # Facility & System Settings
 api_router.include_router(settings.router)
+
+# AI Demand Forecasting
+api_router.include_router(forecast.router)
