@@ -37,7 +37,6 @@ from HeyleysInventorySystem.backend.app.schemas.sales import (
     SalesOrderItemResponse,
 )
 from HeyleysInventorySystem.backend.app.api.v1.endpoints.inventory import (
-    ensure_inventory_defaults,
     sync_reorder_alert,
 )
 
@@ -113,8 +112,10 @@ def resolve_warehouse_and_location(
         target_wh = db.query(Warehouse).order_by(Warehouse.warehouse_id).first()
 
     if not target_wh:
-        default_wh, default_loc, _, _ = ensure_inventory_defaults(db)
-        return default_wh, default_loc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No warehouse found in the system. Please create a warehouse first.",
+        )
 
     fallback_loc = (
         db.query(StorageLocation)
@@ -125,8 +126,10 @@ def resolve_warehouse_and_location(
     if not fallback_loc:
         fallback_loc = db.query(StorageLocation).order_by(StorageLocation.location_id).first()
     if not fallback_loc:
-        _, default_loc, _, _ = ensure_inventory_defaults(db)
-        fallback_loc = default_loc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No storage location found in the system. Please create a storage location first.",
+        )
 
     return target_wh, fallback_loc
 
@@ -513,3 +516,4 @@ def update_sales_order_status(
     db.commit()
     db.refresh(order)
     return serialize_sales_order(db, order)
+ 
