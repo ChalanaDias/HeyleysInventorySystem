@@ -1,26 +1,17 @@
 export const AUTH_SESSION_KEY = 'hayleys_ims_authenticated';
 
 export function setAuthenticatedSession(token, user) {
-  sessionStorage.setItem(AUTH_SESSION_KEY, 'true');
-  if (token) sessionStorage.setItem('access_token', token);
-  if (user) sessionStorage.setItem('currentUser', JSON.stringify(user));
+  localStorage.setItem('access_token', token);
+  localStorage.setItem('hayleys_user', JSON.stringify(user));
+  localStorage.setItem(AUTH_SESSION_KEY, 'true');
 }
 
 export function isAuthenticated() {
-  return sessionStorage.getItem(AUTH_SESSION_KEY) === 'true';
+  return Boolean(localStorage.getItem('access_token'));
 }
 
 export function clearAuthentication() {
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
-
-  [
-    'access_token',
-    'refresh_token',
-    'auth_token',
-    'token',
-    'currentUser',
-  ].forEach((key) => {
-    sessionStorage.removeItem(key);
-    localStorage.removeItem(key);
-  });
+  localStorage.removeItem(AUTH_SESSION_KEY);
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('hayleys_user');
 }
