@@ -12,7 +12,7 @@ The project aims to improve inventory visibility, stock monitoring, purchase ord
 - Improve warehouse and distribution operations.
 - Reduce manual inventory management tasks.
 - Support inventory decisions using AI-based demand forecasting.
-- Provide a user-friendly interface for different system users.
+- Provide a user-friendly interface for different system users. 
 
 ## 🚀 System Modules
 
