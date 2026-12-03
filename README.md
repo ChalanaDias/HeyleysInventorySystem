@@ -7,7 +7,7 @@ A web-based Inventory Management System developed for the **Hayleys Consumer Sup
 The project aims to improve inventory visibility, stock monitoring, purchase order management, and demand forecasting through a centralized digital platform.
 
 ## 🎯 Project Objectives
-
+ 
 - Centralize inventory and stock information.
 - Improve warehouse and distribution operations.
 - Reduce manual inventory management tasks.
