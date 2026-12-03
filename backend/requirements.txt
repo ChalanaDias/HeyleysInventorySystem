@@ -1,0 +1,14 @@
+fastapi==0.162.0
+pydantic==2.14.3
+SQLAlchemy==2.1.8
+uvicorn==0.54.0
+python-dotenv==1.2.4
+bcrypt==5.0.0
+PyJWT==2.15.1
+psycopg[binary]==3.3.8
+psycopg2-binary==2.9.13
+python-multipart
+email-validator
+numpy
+pandas
+scikit-learn
