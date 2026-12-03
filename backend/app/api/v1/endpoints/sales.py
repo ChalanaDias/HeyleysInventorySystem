@@ -516,3 +516,4 @@ def update_sales_order_status(
     db.commit()
     db.refresh(order)
     return serialize_sales_order(db, order)
+ 
