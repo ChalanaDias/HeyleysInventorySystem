@@ -237,6 +237,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount all versioned API routes under /api/v1
 app.include_router(api_router, prefix="/api/v1")
 
 
