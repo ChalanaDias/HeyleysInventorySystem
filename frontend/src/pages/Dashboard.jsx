@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import CreatePO from '../components/forms/CreatePO.jsx'
 import './Dashboard.css'
 
@@ -73,6 +74,7 @@ function MetricCard({ title, valueLabel, icon, tone, badge, children }) {
 }
 
 export default function Dashboard() {
+  const navigate = useNavigate()
   // Keep dialog visibility local to the Dashboard that launches it.
   const [isPurchaseOrderOpen, setIsPurchaseOrderOpen] = useState(false)
   const createPoButtonRef = useRef(null)
@@ -95,7 +97,7 @@ export default function Dashboard() {
           </p>
         </div>
 
-        {/* Keep prototype actions visible; only PO creation has a frontend form. */}
+        {/* Procurement actions open their respective receiving or creation flows. */}
         <div className="dashboard-toolbar" aria-label="Dashboard actions">
           <div className="toolbar-range-group">
             <button className="toolbar-button toolbar-button-muted" type="button" disabled title="Available after backend integration">
@@ -121,7 +123,11 @@ export default function Dashboard() {
             <Icon name="plus" />
             Create PO
           </button>
-          <button className="toolbar-button toolbar-button-primary" type="button" disabled title="Available after backend integration">
+          <button
+            className="toolbar-button toolbar-button-primary"
+            type="button"
+            onClick={() => navigate('/purchase-orders', { state: { openGrn: true } })}
+          >
             <Icon name="plus" />
             Add GRN
           </button>

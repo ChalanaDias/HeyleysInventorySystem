@@ -1,8 +1,10 @@
 // frontend/src/pages/PurchaseOrder.jsx
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Can, hasPermission } from '../utils/permissions';
 import CreatePO from '../components/forms/CreatePO.jsx';
+import GRNForm from '../components/forms/GRNForm.jsx';
 
 const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
@@ -19,6 +21,8 @@ function getStatusBadge(status) {
 
 export default function PurchaseOrder() {
   const { token, user } = useSelector((state) => state.auth);
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'grns'
   const [purchaseOrders, setPurchaseOrders] = useState([]);
@@ -37,10 +41,9 @@ export default function PurchaseOrder() {
   const [editingPo, setEditingPo] = useState(null);
 
   // Warehouse Receiving (GRN) Modal state
-  const [receivingPo, setReceivingPo] = useState(null);
-  const [receiveLines, setReceiveLines] = useState([]);
-  const [receiveNotes, setReceiveNotes] = useState('');
-  const [receivingSubmitting, setReceivingSubmitting] = useState(false);
+  const [receivingPo, setReceivingPo] = useState(() =>
+    location.state?.openGrn ? {} : null
+  );
 
   const canViewPo = hasPermission(user, 'po:view');
   const canViewGrn = hasPermission(user, ['grn:view', 'grn:receive']);
@@ -108,6 +111,12 @@ export default function PurchaseOrder() {
     }
   }, [activeTab, token]);
 
+  useEffect(() => {
+    if (location.state?.openGrn) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
+
   // Hide entire page if user has neither po:view nor grn:view
   if (!canViewPo && !canViewGrn) {
     return null;
@@ -135,83 +144,6 @@ export default function PurchaseOrder() {
       setNotice(`Purchase Order ${data.po_number} updated to ${data.status}.`);
     } catch (err) {
       setErrorMsg(err.message);
-    }
-  };
-
-  // Open Warehouse Manager Receiving Modal for a specific PO
-  const openReceivingModal = (po) => {
-    setErrorMsg('');
-    setReceivingPo(po);
-    setReceiveNotes('');
-    setReceiveLines(
-      (po.items || []).map((item) => ({
-        po_item_id: item.po_item_id,
-        product_id: item.product_id,
-        product_name: item.product_name || `Product #${item.product_id}`,
-        sku_code: item.sku_code || '',
-        ordered_qty: item.ordered_qty,
-        already_received_qty: item.actual_received_qty || 0,
-        remaining_qty: item.remaining_qty,
-        actual_received_qty: item.remaining_qty, // Default to remaining balance
-        rejected_qty: 0,
-        batch_number: '',
-        remarks: '',
-      }))
-    );
-  };
-
-  // Submit Warehouse Receiving (GRN) to POST /api/v1/receiving/purchase-orders/{po_id}/receive
-  const handleRecordReceiving = async (e) => {
-    e.preventDefault();
-    if (!receivingPo) return;
-    setErrorMsg('');
-
-    // Filter only items where delivered quantity > 0
-    const deliveredItems = receiveLines.filter((line) => Number(line.actual_received_qty) > 0);
-    if (deliveredItems.length === 0) {
-      setErrorMsg('Please enter an actual received quantity greater than 0 for at least one item.');
-      return;
-    }
-
-    setReceivingSubmitting(true);
-    try {
-      const payload = {
-        warehouse_id: receivingPo.warehouse_id || 1,
-        notes: receiveNotes.trim() || null,
-        items: deliveredItems.map((line) => ({
-          po_item_id: line.po_item_id,
-          product_id: line.product_id,
-          actual_received_qty: Number(line.actual_received_qty),
-          rejected_qty: Number(line.rejected_qty) || 0,
-          batch_number: line.batch_number.trim() || null,
-          remarks: line.remarks.trim() || null,
-        })),
-      };
-
-      const res = await fetch(
-        `${API_BASE}/v1/receiving/purchase-orders/${receivingPo.po_id}/receive`,
-        {
-          method: 'POST',
-          headers: authHeaders,
-          body: JSON.stringify(payload),
-        }
-      );
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Failed to record warehouse receiving.');
-      }
-
-      setNotice(
-        `GRN ${data.grn_number} recorded by ${data.received_by_name}! PO ${data.po_number} is now ${data.po_status}.`
-      );
-      setReceivingPo(null);
-      loadPurchaseOrders();
-      loadGrns();
-    } catch (err) {
-      setErrorMsg(err.message);
-    } finally {
-      setReceivingSubmitting(false);
     }
   };
 
@@ -511,7 +443,10 @@ export default function PurchaseOrder() {
                                   <Can permission="grn:receive">
                                     <button
                                       type="button"
-                                      onClick={() => openReceivingModal(po)}
+                                      onClick={() => {
+                                        setErrorMsg('');
+                                        setReceivingPo(po);
+                                      }}
                                       className="rounded-lg bg-[#006241] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#004e34]"
                                     >
                                       📦 Record Receiving
@@ -673,152 +608,18 @@ export default function PurchaseOrder() {
         />
       )}
 
-      {/* Warehouse Manager Receiving (GRN) Modal */}
       {receivingPo && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001d13]/60 p-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setReceivingPo(null);
+        <GRNForm
+          purchaseOrders={purchaseOrders}
+          initialPo={receivingPo}
+          token={token}
+          onClose={() => setReceivingPo(null)}
+          onRecorded={(message) => {
+            setNotice(message);
+            loadPurchaseOrders();
+            loadGrns();
           }}
-        >
-          <div className="w-full max-w-4xl rounded-2xl border border-[#d5eadf] bg-white shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-[#bce3d0] bg-[#eef7f2] px-6 py-4">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#006241]">
-                  WAREHOUSE RECEIVING OPERATION (GRN)
-                </span>
-                <h2 className="text-xl font-extrabold text-[#10251d]">
-                  Record Delivered Quantities — {receivingPo.po_number}
-                </h2>
-                <p className="text-xs text-gray-600">
-                  Supplier: <b>{receivingPo.supplier_name}</b> • Recording Officer:{' '}
-                  <b>{user?.fullName}</b> ({user?.role})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceivingPo(null)}
-                className="rounded-lg p-1.5 text-gray-500 hover:bg-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleRecordReceiving} className="p-6 overflow-y-auto space-y-5">
-              <div className="overflow-x-auto rounded-xl border border-gray-200">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-[#eef7f2] text-[#0d5236] font-bold uppercase">
-                      <th className="px-3 py-3">Product</th>
-                      <th className="px-3 py-3 text-right">Ordered</th>
-                      <th className="px-3 py-3 text-right">Prev. Received</th>
-                      <th className="px-3 py-3 text-right">Remaining</th>
-                      <th className="px-3 py-3 w-32">Actual Delivered *</th>
-                      <th className="px-3 py-3 w-28">Rejected / Damaged</th>
-                      <th className="px-3 py-3 w-36">Batch / Lot #</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {receiveLines.map((line, idx) => (
-                      <tr key={line.po_item_id}>
-                        <td className="px-3 py-3 font-bold text-[#10251d]">
-                          {line.sku_code ? `[${line.sku_code}] ` : ''}
-                          {line.product_name}
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold">{line.ordered_qty}</td>
-                        <td className="px-3 py-3 text-right text-gray-500">
-                          {line.already_received_qty}
-                        </td>
-                        <td className="px-3 py-3 text-right font-bold text-amber-700">
-                          {line.remaining_qty}
-                        </td>
-                        <td className="px-3 py-3">
-                          <input
-                            type="number"
-                            min={0}
-                            max={line.remaining_qty}
-                            disabled={line.remaining_qty === 0}
-                            className="w-full rounded-lg border border-emerald-300 bg-[#f7fcfa] px-2.5 py-1.5 text-sm font-bold text-[#006241] outline-none"
-                            value={line.actual_received_qty}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setReceiveLines((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx ? { ...r, actual_received_qty: val } : r
-                                )
-                              );
-                            }}
-                          />
-                        </td>
-                        <td className="px-3 py-3">
-                          <input
-                            type="number"
-                            min={0}
-                            max={line.actual_received_qty}
-                            disabled={line.remaining_qty === 0}
-                            className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm outline-none"
-                            value={line.rejected_qty}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setReceiveLines((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, rejected_qty: val } : r))
-                              );
-                            }}
-                          />
-                        </td>
-                        <td className="px-3 py-3">
-                          <input
-                            type="text"
-                            placeholder="LOT-2026-01"
-                            disabled={line.remaining_qty === 0}
-                            className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none"
-                            value={line.batch_number}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setReceiveLines((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, batch_number: val } : r))
-                              );
-                            }}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#0d5236] mb-1">
-                  Delivery Note / Lorry Number / Inspection Remarks
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g., Lorry WP-LB-4421, seal verified by Warehouse Manager"
-                  className="w-full rounded-lg border border-gray-300 bg-[#f8faf9] px-3 py-2 text-sm outline-none focus:border-[#006241]"
-                  value={receiveNotes}
-                  onChange={(e) => setReceiveNotes(e.target.value)}
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setReceivingPo(null)}
-                  className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={receivingSubmitting}
-                  className="rounded-xl bg-[#006241] px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#004e34] disabled:opacity-50"
-                >
-                  {receivingSubmitting ? 'Recording GRN...' : 'Confirm & Record Goods Received'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        />
       )}
     </div>
   );
