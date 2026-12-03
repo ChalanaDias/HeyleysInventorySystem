@@ -4,7 +4,9 @@ import { useSelector } from 'react-redux';
 import { Can, hasPermission } from '../utils/permissions';
 import CreatePO from '../components/forms/CreatePO.jsx';
 
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+// Normalize VITE_API_BASE_URL so it always points to "<host>/api" without duplicate "/api"
+const rawApiUrl = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000';
+const API_BASE = `${rawApiUrl.replace(/\/+$/, '').replace(/\/api$/, '')}/api`;
 
 const STATUS_TABS = ['ALL', 'PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'];
 

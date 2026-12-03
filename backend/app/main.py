@@ -13,13 +13,15 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+# Import v1 router (includes auth, procurement, inventory, and forecast endpoints)
+from HeyleysInventorySystem.backend.app.api.v1.api import api_router
 from HeyleysInventorySystem.backend.app.db.database import engine, get_db
 from HeyleysInventorySystem.backend.app.models.base import Base
 from HeyleysInventorySystem.backend.app.models.security import Role, User
 import HeyleysInventorySystem.backend.app.models  # Register all ORM models on Base.metadata before table creation.
 
 
-#Create missing tables on startup; log an error if the database is unreachable.
+# Create missing tables on startup; log an error if the database is unreachable.
 try:
     Base.metadata.create_all(bind=engine)
     print("Database tables checked successfully.")
@@ -28,14 +30,14 @@ except Exception as error:
     print(f"Error: {error}")
 
 
-#Initialize the FastAPI application instance.
+# Initialize the FastAPI application instance.
 app = FastAPI(
     title="Hayleys Consumer Inventory Management System",
     description="Backend API for the Hayleys Consumer Inventory Management System",
     version="1.0.0",
 )
 
-#Allow requests from the local Vite frontend dev server.
+# Allow requests from the local Vite frontend dev server.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -47,9 +49,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount all versioned API routes under /api/v1
 app.include_router(api_router, prefix="/api/v1")
 
-#  Request / Response Schemas 
+
+# Request / Response Schemas
 
 class LoginRequest(BaseModel):
     email: str
@@ -73,7 +77,7 @@ class LoginResponse(BaseModel):
     role: str
 
 
-#  Validation Helpers 
+# Validation Helpers
 
 def validate_password_strength(password: str) -> str | None:
     """Require a minimum length and a mix of character types."""
@@ -94,12 +98,12 @@ def validate_password_strength(password: str) -> str | None:
     return None
 
 
-#  Authentication Endpoints 
+# Authentication Endpoints
 
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
 def register_account(request: RegisterRequest, db: Session = Depends(get_db)):
     """Register a new user account in an inactive state pending admin approval."""
-    #Validate password complexity before checking passwords or database state.
+    # Validate password complexity before checking passwords or database state.
     password_error = validate_password_strength(request.password)
     if password_error:
         raise HTTPException(
@@ -107,14 +111,14 @@ def register_account(request: RegisterRequest, db: Session = Depends(get_db)):
             detail=password_error,
         )
 
-    #Ensure both password fields match.
+    # Ensure both password fields match.
     if request.password != request.confirm_password:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Passwords do not match.",
         )
 
-    #Normalize email casing/whitespace to prevent duplicate accounts.
+    # Normalize email casing/whitespace to prevent duplicate accounts.
     normalized_email = request.email.strip().lower()
     if db.query(User).filter(User.email == normalized_email).first():
         raise HTTPException(
@@ -122,7 +126,7 @@ def register_account(request: RegisterRequest, db: Session = Depends(get_db)):
             detail="An account already exists with this email.",
         )
 
-    #Confirm the requested role exists in the roles table.
+    # Confirm the requested role exists in the roles table.
     role = db.query(Role).filter(Role.role_name == request.role_name).first()
     if not role:
         raise HTTPException(
@@ -130,13 +134,13 @@ def register_account(request: RegisterRequest, db: Session = Depends(get_db)):
             detail="The selected role is invalid.",
         )
 
-    #Store a one-way password hash, never the original password.
+    # Store a one-way password hash, never the original password.
     password_hash = bcrypt.hashpw(
         request.password.encode("utf-8"),
         bcrypt.gensalt(),
     ).decode("utf-8")
 
-    #New accounts stay inactive until an administrator approves them.
+    # New accounts stay inactive until an administrator approves them.
     user = User(
         role_id=role.role_id,
         full_name=request.full_name.strip(),
@@ -173,15 +177,15 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)):
     normalized_email = credentials.email.strip().lower()
     user = db.query(User).filter(User.email == normalized_email).first()
 
-    #Reject unknown users and accounts that have not been activated yet.
+    # Reject unknown users and accounts that have not been activated yet.
     if not user or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
 
-    #bcrypt verifies the submitted password against the stored hash.
-    #It does not decrypt the stored hash.
+    # bcrypt verifies the submitted password against the stored hash.
+    # It does not decrypt the stored hash.
     try:
         password_matches = bcrypt.checkpw(
             credentials.password.encode("utf-8"),
@@ -196,8 +200,8 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)):
             detail="Invalid email or password.",
         )
 
-    #Read JWT signing configuration from environment variables.
-    secret_key = os.getenv("SECRET_KEY")
+    # Support both JWT_* and legacy SECRET_KEY / ALGORITHM environment names.
+    secret_key = os.getenv("JWT_SECRET_KEY") or os.getenv("SECRET_KEY")
     if not secret_key:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -212,10 +216,10 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)):
             detail="Server token expiration configuration is invalid.",
         )
 
-    #Look up the user's role name to include in the login response.
+    # Look up the user's role name to include in the login response.
     role = db.query(Role).filter(Role.role_id == user.role_id).first()
 
-    #Build and sign the JWT access token with subject, email, and expiration.
+    # Build and sign the JWT access token with subject, email, and expiration.
     token = jwt.encode(
         {
             "sub": str(user.user_id),
@@ -224,7 +228,7 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)):
             + timedelta(minutes=expire_minutes),
         },
         secret_key,
-        algorithm=os.getenv("ALGORITHM", "HS256"),
+        algorithm=os.getenv("JWT_ALGORITHM") or os.getenv("ALGORITHM", "HS256"),
     )
 
     return LoginResponse(
@@ -236,7 +240,7 @@ def login(credentials: LoginRequest, db: Session = Depends(get_db)):
     )
 
 
-#General & Health Endpoints 
+# General & Health Endpoints
 
 @app.get("/")
 def root():

@@ -1,14 +1,7 @@
-
-# HAYLEYS CONSUMER
-# INVENTORY MANAGEMENT SYSTEM
-# Database Connection and Session Management
-# Database: Supabase PostgreSQL
-# ORM: SQLAlchemy
-
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
-
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
@@ -18,7 +11,8 @@ from HeyleysInventorySystem.backend.app.models.base import Base
 
 # 1. LOAD ENVIRONMENT VARIABLES
 
-load_dotenv()
+BACKEND_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
+load_dotenv(dotenv_path=BACKEND_ENV_PATH, override=False)
 
 
 # 2. DATABASE CONFIGURATION

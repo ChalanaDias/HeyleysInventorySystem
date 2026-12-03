@@ -14,7 +14,7 @@ router = APIRouter(prefix="/sales", tags=["Sales"])
 @router.get("/orders", response_model=list[SalesOrderResponse])
 def list_sales_orders(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_permission("sales:view")),
+    current_user: dict = Depends(require_permission("sales_order:view")),
 ):
     """List sales orders, newest first."""
     return (
@@ -31,7 +31,7 @@ def list_sales_orders(
 def get_sales_order(
     sales_order_id: int,
     db: Session = Depends(get_db),
-    current_user: dict = Depends(require_permission("sales:view")),
+    current_user: dict = Depends(require_permission("sales_order:view")),
 ):
     """Retrieve a sales order by its ID."""
     order = (

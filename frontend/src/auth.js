@@ -1,26 +1,24 @@
+// HAYLEYS CONSUMER - STOCKPULSE IMS
+// Helper functions for storing, checking, and clearing authentication sessions.
+
 export const AUTH_SESSION_KEY = 'hayleys_ims_authenticated';
 
+// Persist token, user object, and session flag in localStorage
 export function setAuthenticatedSession(token, user) {
-  sessionStorage.setItem(AUTH_SESSION_KEY, 'true');
-  if (token) sessionStorage.setItem('access_token', token);
-  if (user) sessionStorage.setItem('currentUser', JSON.stringify(user));
+  if (token) localStorage.setItem('access_token', token);
+  if (user) localStorage.setItem('hayleys_user', JSON.stringify(user));
+  localStorage.setItem(AUTH_SESSION_KEY, 'true');
 }
 
+// Check whether a token exists in localStorage
 export function isAuthenticated() {
-  return sessionStorage.getItem(AUTH_SESSION_KEY) === 'true';
+  return Boolean(localStorage.getItem('access_token'));
 }
 
+// Remove stored credentials and session keys on sign-out
 export function clearAuthentication() {
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
-
-  [
-    'access_token',
-    'refresh_token',
-    'auth_token',
-    'token',
-    'currentUser',
-  ].forEach((key) => {
-    sessionStorage.removeItem(key);
-    localStorage.removeItem(key);
-  });
+  localStorage.removeItem(AUTH_SESSION_KEY);
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('hayleys_user');
+  sessionStorage.clear();
 }
