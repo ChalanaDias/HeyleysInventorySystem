@@ -1,21 +1,25 @@
 
 import { createSlice } from '@reduxjs/toolkit';
 
-const savedUser = localStorage.getItem('hayleys_user');
-const savedToken = localStorage.getItem('access_token');
+function loadStoredJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const savedToken = localStorage.getItem('access_token') || null;
 
 const initialState = {
-  user: savedUser ? JSON.parse(savedUser) : null,
-
-  token: savedToken || null,
-
+  token: savedToken,
+  user: loadStoredJson('hayleys_user', null),
   isAuthenticated: Boolean(savedToken),
-
-  activeHub: {
+  activeHub: loadStoredJson('hayleys_active_hub', {
     id: 1,
-    code: 'central',
-    name: 'Central Distribution Hub',
-  },
+    name: 'Central Distribution Hub A',
+  }),
 };
 
 const authSlice = createSlice({
@@ -25,32 +29,35 @@ const authSlice = createSlice({
 
   reducers: {
     setCredentials: (state, action) => {
-      const { user, token } = action.payload;
-
-      state.user = user;
+      const { token, user } = action.payload;
       state.token = token;
+      state.user = user;
       state.isAuthenticated = Boolean(token);
 
-      localStorage.setItem(
-        'hayleys_user',
-        JSON.stringify(user)
-      );
-
-      localStorage.setItem('access_token', token);
+      if (token) {
+        localStorage.setItem('access_token', token);
+        localStorage.setItem('hayleys_ims_authenticated', 'true');
+      }
+      if (user) {
+        localStorage.setItem('hayleys_user', JSON.stringify(user));
+      }
     },
 
     setActiveHub: (state, action) => {
       state.activeHub = action.payload;
+      if (action.payload) {
+        localStorage.setItem('hayleys_active_hub', JSON.stringify(action.payload));
+      }
     },
 
     logout: (state) => {
-      state.user = null;
       state.token = null;
+      state.user = null;
       state.isAuthenticated = false;
 
-      localStorage.removeItem('hayleys_user');
       localStorage.removeItem('access_token');
-
+      localStorage.removeItem('hayleys_user');
+      localStorage.removeItem('hayleys_ims_authenticated');
       sessionStorage.clear();
     },
   },

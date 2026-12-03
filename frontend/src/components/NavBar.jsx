@@ -1,10 +1,10 @@
-import { NavLink, useNavigate } from 'react-router-dom'
-import { useSelector } from 'react-redux'
-import { clearAuthentication } from '../auth'
-import { hasPermission } from '../utils/permissions'
-import hayleysLogo from './icon/Hayleys_Logo.jpg'
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { clearAuthentication } from '../auth';
+import { logout } from '../store/slices/authSlice';
+import { hasPermission } from '../utils/permissions';
+import hayleysLogo from './icon/Hayleys_Logo.jpg';
 
-// Map each navigation item to its required granular permission(s)
 const operationsLinks = [
   { to: '/dashboard', label: 'Dashboard', icon: '▦', permission: 'dashboard:view' },
   { to: '/pos-order-entry', label: 'POS Order Entry', icon: '▤', permission: ['sales_order:view', 'sales_order:create'] },
@@ -13,24 +13,25 @@ const operationsLinks = [
   { to: '/purchase-orders', label: 'Purchase Orders', icon: '▧', permission: 'po:view' },
   { to: '/returns', label: 'Returns', icon: '↶', badge: 'RMA', permission: ['returns:view', 'returns:create', 'returns:manage'] },
   { to: '/user-roles', label: 'User Roles', icon: '♙', permission: ['user:view', 'user:manage', 'role:manage'] },
-]
+];
 
 function NavBar() {
-  const navigate = useNavigate()
-  const { user, activeHub } = useSelector((state) => state.auth)
-  const allowedLinks = operationsLinks.filter(({ permission }) => hasPermission(user, permission))
-  const homePath = allowedLinks[0]?.to || '/login'
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const { user, activeHub } = useSelector((state) => state.auth);
+  const allowedLinks = operationsLinks.filter(({ permission }) => hasPermission(user, permission));
+  const homePath = allowedLinks[0]?.to || '/login';
 
   function handleSignOut() {
     if (window.confirm('Are you sure you want to sign out or switch accounts?')) {
-      clearAuthentication()
-      navigate('/login', { replace: true })
+      clearAuthentication();
+      dispatch(logout());
+      navigate('/login', { replace: true });
     }
   }
 
   return (
     <aside className="sidebar" id="main-navigation">
-      {/* Brand link directs the user to their first permitted page */}
       <NavLink className="brand" to={homePath} aria-label="Hayleys Consumer home">
         <img className="brand-logo" src={hayleysLogo} alt="Hayleys Consumer" />
       </NavLink>
@@ -55,11 +56,10 @@ function NavBar() {
           <span className="facility-icon" aria-hidden="true">⌂</span>
           <div>
             <span className="facility-label">Hayleys Advantis Hub</span>
-            <strong>{activeHub?.name || 'Central Distribution Hub'}</strong>
+            <strong>{activeHub?.name || 'Central Distribution Hub A'}</strong>
           </div>
         </div>
 
-        {/* Hide Settings link unless user has settings:view or settings:manage permission */}
         {hasPermission(user, ['settings:view', 'settings:manage']) && (
           <NavLink
             className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
@@ -70,13 +70,18 @@ function NavBar() {
           </NavLink>
         )}
 
-        <button type="button" className="sign-out" onClick={handleSignOut} aria-label="Sign out or switch account">
+        <button
+          type="button"
+          className="sign-out"
+          onClick={handleSignOut}
+          aria-label="Sign out or switch account"
+        >
           <span className="nav-icon" aria-hidden="true">↪</span>
           <span>Sign Out / Switch</span>
         </button>
       </div>
     </aside>
-  )
+  );
 }
 
-export default NavBar
+export default NavBar;
