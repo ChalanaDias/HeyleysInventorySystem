@@ -1,9 +1,11 @@
 import axios from 'axios';
 
 // One shared API configuration for the entire frontend.
-// Strip a trailing API prefix so requests to "/api/v1/..." are not duplicated.
-const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-const API_BASE_URL = rawBaseUrl
+// Remove an optional API prefix because endpoint paths include "/api/v1".
+const rawApiBaseUrl =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+
+const API_BASE_URL = rawApiBaseUrl
   .trim()
   .replace(/\/+$/, '')
   .replace(/\/api(?:\/v1)?$/, '');
