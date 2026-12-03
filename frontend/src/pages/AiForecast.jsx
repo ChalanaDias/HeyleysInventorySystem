@@ -34,6 +34,11 @@ export default function AiForecast() {
     handleSyncToErp,
   } = useForecastDashboard();
 
+  const hasInsufficientSalesHistory =
+    /No dispatched or delivered sales history|months of historical sales|no positive sales quantities|supervised training observations/i.test(
+      error || ''
+    );
+
   // Loading state
   if (isLoadingProducts || (isForecastLoading && !forecast)) {
     return (
@@ -48,19 +53,23 @@ export default function AiForecast() {
     );
   }
 
-  // API error state
+  // Error state
   if (error && !forecast) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6">
         <div className="max-w-lg w-full bg-white rounded-2xl border border-red-200 p-6 text-center space-y-4 shadow-sm">
           <h2 className="text-lg font-bold text-red-700">
-            Unable to load AI Forecast
+            {hasInsufficientSalesHistory
+              ? 'Insufficient sales history'
+              : 'Unable to load AI Forecast'}
           </h2>
 
           <p className="text-sm text-slate-600">{error}</p>
 
           <p className="text-xs text-slate-500">
-            Check the forecast API connection and try again.
+            {hasInsufficientSalesHistory
+              ? 'Forecasting requires at least 24 months of dispatched or delivered sales history for this product and partner. Try another selection or add the missing sales history.'
+              : 'Check the forecast API connection and try again.'}
           </p>
 
           <button
