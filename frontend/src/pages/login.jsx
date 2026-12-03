@@ -1,7 +1,10 @@
-// frontend/src/pages/login.jsx
+
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { setAuthenticatedSession } from '../auth';
+import { useDispatch } from 'react-redux';
+
+import apiClient from '../api/apiClient';
+import { setCredentials } from '../store/slices/authSlice';
 
 const features = [
   {
@@ -80,13 +83,18 @@ function Icon({ name, size = 18 }) {
 
 export default function Login() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
   const [mode, setMode] = useState('signin');
-  const [email, setEmail] = useState('admin@hayleys.com');
-  const [password, setPassword] = useState('Admin@123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
+
+  // ==========================================
+  // LOGIN FUNCTION - BACKEND + REDUX
+  // ==========================================
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -104,47 +112,70 @@ export default function Login() {
     setLoading(true);
     setNotice('');
 
-    if (mode === 'signup') {
-      setLoading(false);
-      setNotice('Demo only: Account registration requires IT administrator approval. No request was sent.');
-      return;
-    }
-
     try {
-      // Normalize base URL and remove any trailing slashes
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
-const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+      // Connect to FastAPI authentication endpoint.
+      const response = await apiClient.post('/api/v1/auth/login', {
+        email: email.trim().toLowerCase(),
+        password,
       });
 
-      const data = await response.json();
+      const data = response.data;
 
-      if (!response.ok) {
-        throw new Error(data.detail || 'Invalid email or password.');
+      if (!data?.access_token || !data?.user) {
+        throw new Error(
+          'The server returned an unexpected login response.'
+        );
       }
 
-      setAuthenticatedSession(data.access_token, {
-        userId: data.user_id,
-        fullName: data.full_name,
-        email: data.email,
-        role: data.role,
-      });
+      // Convert backend user information into the
+      // format used by the React frontend.
+
+      const user = {
+        ...data.user,
+        userId: data.user.user_id,
+        fullName: data.user.full_name,
+        role: data.user.role_name,
+      };
+
+      // Save user and JWT token in Redux.
+      // The Redux reducer also saves them in localStorage.
+
+      dispatch(
+        setCredentials({
+          token: data.access_token,
+          user: user,
+        })
+      );
+
+      // Navigate after successful authentication.
       navigate('/inventory');
+
     } catch (error) {
-      setNotice(error.message || 'Unable to sign in. Please try again.');
+      const detail = error.response?.data?.detail;
+
+      setNotice(
+        typeof detail === 'string'
+          ? detail
+          : error.message || 'Unable to sign in. Please try again.'
+      );
+
     } finally {
       setLoading(false);
     }
   }
+
+  // ==========================================
+  // UI STYLING
+  // ==========================================
 
   const inputWrap =
     'flex items-center rounded-xl bg-[#f5f9f6] border border-slate-200 focus-within:border-[#054332] focus-within:ring-2 focus-within:ring-emerald-700/20 transition-all';
 
   const tab = (selected) =>
     `w-1/2 rounded-full px-3 py-3 text-xs font-bold transition ${
-      selected ? 'bg-[#054332] text-white shadow-sm' : 'text-[#065f46] hover:bg-emerald-100'
+      selected
+        ? 'bg-[#054332] text-white shadow-sm'
+        : 'text-[#065f46] hover:bg-emerald-100'
     }`;
 
   return (
@@ -175,12 +206,21 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
 
       <main className="relative z-10 w-full max-w-[1480px] mx-auto px-6 sm:px-10 lg:px-14 py-10 lg:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 xl:gap-14 items-center">
+
+          {/* LEFT SECTION */}
           <section className="lg:col-span-7 flex flex-col gap-7 xl:pr-4">
+
             <div className="flex items-center gap-4 flex-wrap">
+
               <div className="bg-white rounded-xl px-4 py-2 flex items-center gap-3 shadow-lg">
                 <div className="flex flex-col">
-                  <span className="text-emerald-950 font-black text-lg tracking-tight leading-none">Hayleys</span>
-                  <span className="text-[#d81e05] font-extrabold text-[8px] tracking-[.22em] mt-1">CONSUMER</span>
+                  <span className="text-emerald-950 font-black text-lg tracking-tight leading-none">
+                    Hayleys
+                  </span>
+
+                  <span className="text-[#d81e05] font-extrabold text-[8px] tracking-[.22em] mt-1">
+                    CONSUMER
+                  </span>
                 </div>
 
                 <svg width="26" height="26" viewBox="0 0 32 32">
@@ -198,10 +238,12 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
                 <span className="inline-block bg-[#052b1f] border border-[#14563f] text-[#34d399] font-bold text-xs px-3 py-1 rounded-md">
                   StockPulse IMS
                 </span>
+
                 <p className="text-[10px] font-bold text-emerald-300/60 uppercase tracking-[.14em] mt-1.5">
                   Hayleys Consumer Supply Chain &amp; Distribution
                 </p>
               </div>
+
             </div>
 
             <div>
@@ -232,21 +274,39 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
                   key={feature.title}
                   className="bg-[#062d20]/80 hover:bg-[#083526] border border-[#114837] hover:border-[#1d6b52] rounded-2xl p-4"
                 >
-                  <div className="text-2xl mb-3 text-emerald-300">{feature.icon}</div>
-                  <h2 className="text-base font-bold text-white mb-2">{feature.title}</h2>
-                  <p className="text-sm text-emerald-100/75 leading-relaxed">{feature.description}</p>
+                  <div className="text-2xl mb-3 text-emerald-300">
+                    {feature.icon}
+                  </div>
+
+                  <h2 className="text-base font-bold text-white mb-2">
+                    {feature.title}
+                  </h2>
+
+                  <p className="text-sm text-emerald-100/75 leading-relaxed">
+                    {feature.description}
+                  </p>
                 </div>
               ))}
             </div>
+
           </section>
 
+          {/* RIGHT SECTION - LOGIN FORM */}
           <section className="lg:col-span-5 flex justify-center">
+
             <div className="w-full max-w-[430px] rounded-[28px] border border-emerald-800/80 bg-[#f5fbf7]/95 shadow-[0_24px_60px_rgba(4,12,9,0.45)] p-5 sm:p-7 text-slate-900">
+
               <div className="flex items-center justify-between gap-3 mb-6">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[.24em] text-emerald-700/75">Welcome back</p>
-                  <h2 className="mt-1 text-2xl font-extrabold text-slate-900">Sign in</h2>
+                  <p className="text-xs font-bold uppercase tracking-[.24em] text-emerald-700/75">
+                    Welcome back
+                  </p>
+
+                  <h2 className="mt-1 text-2xl font-extrabold text-slate-900">
+                    Sign in
+                  </h2>
                 </div>
+
                 <div className="rounded-full bg-emerald-100 p-3 text-emerald-700">
                   <Icon name="shield" size={20} />
                 </div>
@@ -260,6 +320,7 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
                 >
                   Sign In
                 </button>
+
                 <button
                   type="button"
                   className={tab(mode === 'signup')}
@@ -270,31 +331,51 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
               </div>
 
               <form className="space-y-4" onSubmit={handleSubmit}>
+
+                {/* EMAIL */}
                 <label className="block">
-                  <span className="mb-2 block text-sm font-semibold text-slate-700">Corporate email</span>
+                  <span className="mb-2 block text-sm font-semibold text-slate-700">
+                    Corporate email
+                  </span>
+
                   <div className={inputWrap}>
-                    <span className="px-3 text-slate-400"><Icon name="mail" size={18} /></span>
+                    <span className="px-3 text-slate-400">
+                      <Icon name="mail" size={18} />
+                    </span>
+
                     <input
                       type="email"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                       placeholder="admin@hayleys.com"
+                      autoComplete="username"
+                      required
                       className="w-full bg-transparent px-2 py-3 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                     />
                   </div>
                 </label>
 
+                {/* PASSWORD */}
                 <label className="block">
-                  <span className="mb-2 block text-sm font-semibold text-slate-700">Password</span>
+                  <span className="mb-2 block text-sm font-semibold text-slate-700">
+                    Password
+                  </span>
+
                   <div className={inputWrap}>
-                    <span className="px-3 text-slate-400"><Icon name="lock" size={18} /></span>
+                    <span className="px-3 text-slate-400">
+                      <Icon name="lock" size={18} />
+                    </span>
+
                     <input
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       placeholder="Enter password"
+                      autoComplete="current-password"
+                      required
                       className="w-full bg-transparent px-2 py-3 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                     />
+
                     <button
                       type="button"
                       onClick={() => setShowPassword((current) => !current)}
@@ -308,32 +389,44 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
 
                 <div className="flex items-center justify-between text-sm">
                   <label className="inline-flex items-center gap-2 text-slate-600">
-                    <input type="checkbox" className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600" />
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                    />
                     Remember me
                   </label>
-                  <button type="button" className="font-semibold text-emerald-700 hover:text-emerald-800">
+
+                  <button
+                    type="button"
+                    className="font-semibold text-emerald-700 hover:text-emerald-800"
+                  >
                     Forgot password?
                   </button>
                 </div>
 
+                {/* ERROR MESSAGE */}
                 {notice && (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800 font-medium">
                     {notice}
                   </div>
                 )}
 
+                {/* SIGN IN BUTTON */}
                 <button
                   type="submit"
                   disabled={loading}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#054332] px-4 py-3.5 text-sm font-bold text-white transition hover:bg-[#0a5a43] disabled:cursor-not-allowed disabled:bg-[#1d4d40]"
                 >
                   {loading ? 'Authenticating...' : 'Sign In'}
+
                   {!loading && <Icon name="arrow" size={18} />}
                 </button>
+
               </form>
 
               <p className="mt-6 text-center text-sm text-slate-600">
                 Need access for a new warehouse or field team?{' '}
+
                 <button
                   type="button"
                   onClick={() => navigate('/user-roles')}
@@ -342,8 +435,10 @@ const response = await fetch(`${apiBaseUrl}/v1/auth/login`, {
                   Contact IT admin
                 </button>
               </p>
+
             </div>
           </section>
+
         </div>
       </main>
     </div>
