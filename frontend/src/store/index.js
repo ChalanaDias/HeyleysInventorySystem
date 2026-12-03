@@ -9,3 +9,5 @@ export const store = configureStore({
     inventory: inventoryReducer,
   },
 });
+
+export default store;

@@ -11,7 +11,7 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 60000,
 });
 
 // Attach the current login token to protected API requests.
@@ -33,6 +33,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('access_token');
       localStorage.removeItem('hayleys_user');
+      localStorage.removeItem('hayleys_ims_authenticated');
     }
     return Promise.reject(error);
   }
