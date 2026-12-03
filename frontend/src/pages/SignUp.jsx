@@ -1,56 +1,40 @@
-
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
+import apiClient from '../api/apiClient';
+import { setCredentials } from '../store/slices/authSlice';
 
 const roles = [
-  'Warehouse Manager',
   'Inventory Controller',
+  'Warehouse Manager',
   'Procurement Specialist',
   'QA Auditor',
   'Logistics Dispatcher',
 ];
 
-const facilities = [
-  'Central Hub A (Kelaniya)',
-  'North Distribution Hub',
-  'South Distribution Hub',
-  'East Distribution Hub',
-];
-
 const initialForm = {
   name: '',
   email: '',
-  employeeId: '',
+  phone: '',
   role: 'Inventory Controller',
-  facility: 'Central Hub A (Kelaniya)',
   password: '',
   confirmPassword: '',
   agreed: false,
 };
 
 function validatePasswordComplexity(password) {
-  if (password.length < 8) {
-    return 'Password must contain at least 8 characters.';
-  }
-  if (!/[a-z]/.test(password)) {
-    return 'Password must contain at least one lowercase letter.';
-  }
-  if (!/[A-Z]/.test(password)) {
-    return 'Password must contain at least one uppercase letter.';
-  }
-  if (!/[0-9]/.test(password)) {
-    return 'Password must contain at least one number.';
-  }
-  if (!/[!@#$%^&*]/.test(password) && !/[^A-Za-z0-9\s]/.test(password)) {
-    return 'Password must contain at least one symbol.';
-  }
+  if (password.length < 8) return 'Password must contain at least 8 characters.';
+  if (!/[a-z]/.test(password)) return 'Password must contain at least one lowercase letter.';
+  if (!/[A-Z]/.test(password)) return 'Password must contain at least one uppercase letter.';
+  if (!/[0-9]/.test(password)) return 'Password must contain at least one number.';
+  if (!/[^A-Za-z0-9\s]/.test(password)) return 'Password must contain at least one symbol.';
   return '';
 }
 
 function getPasswordChecks(password) {
   return [
     { label: 'At least 8 characters', met: password.length >= 8 },
-    { label: 'Uppercase and lowercase letters', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
+    { label: 'Uppercase & lowercase letters', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
     { label: 'At least one number', met: /[0-9]/.test(password) },
     { label: 'At least one symbol', met: /[^A-Za-z0-9\s]/.test(password) },
   ];
@@ -58,9 +42,10 @@ function getPasswordChecks(password) {
 
 export default function SignUp() {
   const navigate = useNavigate();
+  const dispatch = useDispatch();
   const [form, setForm] = useState(initialForm);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   const update = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -70,289 +55,199 @@ export default function SignUp() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
 
     const passwordError = validatePasswordComplexity(form.password);
     if (passwordError) {
       setError(passwordError);
       return;
     }
-
     if (form.password !== form.confirmPassword) {
       setError('Passwords do not match.');
       return;
     }
-
     if (!form.agreed) {
-      setError('Please accept the security agreement.');
+      setError('Please confirm the Hayleys IMS compliance terms.');
       return;
     }
 
+    setLoading(true);
     try {
-      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiBaseUrl}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          full_name: form.name,
-          email: form.email,
-          password: form.password,
-          confirm_password: form.confirmPassword,
-          role_name: form.role,
-        }),
+      const response = await apiClient.post('/api/v1/auth/register', {
+        full_name: form.name.trim(),
+        email: form.email.trim().toLowerCase(),
+        phone: form.phone.trim() || null,
+        role_name: form.role,
+        password: form.password,
       });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.detail || 'Unable to register account.');
-      }
-      setSuccess(data.message);
-    } catch (submitError) {
-      setError(submitError.message || 'Unable to register account.');
+
+      const data = response.data;
+      const user = {
+        ...data.user,
+        userId: data.user.user_id,
+        fullName: data.user.full_name,
+        role: data.user.role_name,
+      };
+
+      dispatch(setCredentials({ token: data.access_token, user }));
+      navigate('/inventory', { replace: true });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Registration failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
+  const checks = getPasswordChecks(form.password);
   const inputClass =
-    'w-full rounded-xl border border-emerald-100 bg-[#f0faf4] px-4 py-3 text-sm text-[#09271d] outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100';
-
-  const labelClass =
-    'mb-2 block text-xs font-extrabold uppercase text-[#09271d]';
+    'w-full rounded-xl bg-[#f5f9f6] border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#054332] focus:ring-2 focus:ring-emerald-700/20';
 
   return (
-    <div className="min-h-screen bg-[#062318] font-sans lg:grid lg:grid-cols-2">
-      {/* Left branding panel */}
-      <section className="flex flex-col justify-center bg-[#062318] px-7 py-12 text-white sm:px-12 lg:min-h-screen lg:px-14">
-        <div className="mb-16 flex flex-wrap items-center gap-5">
-          <div className="rounded-xl bg-white px-5 py-3">
-            <div className="text-xl font-black text-[#064532]">
-              Hayleys
+    <div className="min-h-screen bg-[#021e15] text-slate-200 flex items-center justify-center p-4 sm:p-8">
+      <div className="w-full max-w-lg rounded-[28px] border border-emerald-800/80 bg-[#f5fbf7] p-6 sm:p-8 text-slate-900 shadow-2xl">
+        <div className="mb-6 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.2em] text-emerald-700">
+              Hayleys StockPulse IMS
+            </p>
+            <h1 className="mt-1 text-2xl font-extrabold text-slate-900">Create Account</h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/login')}
+            className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50"
+          >
+            ← Back to Sign In
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              Full Name *
+            </label>
+            <input
+              required
+              type="text"
+              placeholder="e.g. Nimal Perera"
+              value={form.name}
+              onChange={(e) => update('name', e.target.value)}
+              className={inputClass}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                Corporate Email *
+              </label>
+              <input
+                required
+                type="email"
+                placeholder="name@hayleys.com"
+                value={form.email}
+                onChange={(e) => update('email', e.target.value)}
+                className={inputClass}
+              />
             </div>
-            <div className="text-[9px] font-bold tracking-[0.3em] text-red-600">
-              CONSUMER
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                Phone Number
+              </label>
+              <input
+                type="tel"
+                placeholder="+94 77 123 4567"
+                value={form.phone}
+                onChange={(e) => update('phone', e.target.value)}
+                className={inputClass}
+              />
             </div>
           </div>
 
           <div>
-            <span className="rounded-lg border border-emerald-700 px-3 py-2 font-mono font-bold text-emerald-400">
-              StockPulse IMS
-            </span>
-            <p className="mt-3 text-xs uppercase tracking-wider text-emerald-300">
-              Hayleys Consumer Supply Chain & Distribution
-            </p>
-          </div>
-        </div>
-
-        <div className="mb-7">
-          <span className="rounded-full border border-emerald-700 bg-emerald-950 px-4 py-2 text-xs font-bold text-emerald-300">
-            ● ENTERPRISE REGISTRATION • DEMO
-          </span>
-        </div>
-
-        <h1 className="max-w-2xl text-4xl font-extrabold leading-tight sm:text-5xl">
-          Next-Generation Inventory Intelligence & AI Demand Forecasting.
-        </h1>
-
-        <p className="mt-7 max-w-xl leading-7 text-emerald-200">
-          Empowering Hayleys PLC logistics hubs, island-wide FMCG
-          distribution centers, and field POS fleets with real-time
-          stock synchronization and predictive forecasting.
-        </p>
-
-        <div className="mt-12 grid gap-4 sm:grid-cols-2">
-          {[
-            '✦ Bayesian AI Models',
-            '▣ Field POS Van Dispatch',
-            '⇄ SAP S/4HANA ERP',
-            '◇ Role-Based Access (RBAC)',
-          ].map((feature) => (
-            <div
-              key={feature}
-              className="rounded-xl border border-emerald-900 bg-[#092e21] p-4 text-sm font-semibold text-emerald-300"
-            >
-              {feature}
-            </div>
-          ))}
-        </div>
-
-        <p className="mt-12 text-xs text-emerald-300/60">
-          © 2026 Hayleys PLC • StockPulse IMS Demo
-        </p>
-      </section>
-
-      {/* Right registration panel */}
-      <section className="flex items-center justify-center bg-[#f5faf7] px-4 py-10 sm:px-8 lg:py-12">
-        <div className="w-full max-w-[400px] rounded-[32px] border border-emerald-950/10 bg-white p-7 shadow-2xl sm:p-10 text-slate-800">
-          <div className="mb-8 flex rounded-full bg-[#edf7f1] p-1.5">
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="w-1/2 rounded-full px-3 py-3 text-sm font-bold text-[#065f46]"
-            >
-              Sign In (Login)
-            </button>
-
-            <button
-              type="button"
-              className="w-1/2 rounded-full bg-[#005b3b] px-3 py-3 text-sm font-bold text-white"
-            >
-              Sign Up (Register)
-            </button>
-          </div>
-
-          <h2 className="text-2xl font-extrabold text-[#09271d]">
-            Register Employee Account
-          </h2>
-          <p className="mb-7 mt-2 text-sm text-emerald-800">
-            Provision your digital access badge for Hayleys Advantis IMS.
-          </p>
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div>
-              <label className={labelClass}>Full Legal Name</label>
-              <input
-                className={inputClass}
-                placeholder="e.g. Kasun Jayawardena"
-                value={form.name}
-                onChange={(e) => update('name', e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className={labelClass}>Corporate Email</label>
-                <input
-                  type="email"
-                  className={inputClass}
-                  placeholder="k.jaya@hayleys.com"
-                  value={form.email}
-                  onChange={(e) => update('email', e.target.value)}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Employee ID / EPF</label>
-                <input
-                  className={inputClass}
-                  placeholder="HL-EMP-8831"
-                  value={form.employeeId}
-                  onChange={(e) => update('employeeId', e.target.value)}
-                  required
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Operational Role</label>
-                <select
-                  className={inputClass}
-                  value={form.role}
-                  onChange={(e) => update('role', e.target.value)}
-                >
-                  {roles.map((role) => (
-                    <option key={role}>{role}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Primary Facility / Hub</label>
-                <select
-                  className={inputClass}
-                  value={form.facility}
-                  onChange={(e) => update('facility', e.target.value)}
-                >
-                  {facilities.map((facility) => (
-                    <option key={facility}>{facility}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className={labelClass}>Create Password</label>
-                <input
-                  type="password"
-                  className={inputClass}
-                  placeholder="Strong password"
-                  autoComplete="new-password"
-                  value={form.password}
-                  onChange={(e) => update('password', e.target.value)}
-                  required
-                />
-                {form.password && (
-                  <ul className="mt-2 space-y-1 text-xs">
-                    {getPasswordChecks(form.password).map((check) => (
-                      <li
-                        key={check.label}
-                        className={check.met ? 'text-emerald-700' : 'text-slate-500'}
-                      >
-                        {check.met ? '✓' : '○'} {check.label}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div>
-                <label className={labelClass}>Confirm Password</label>
-                <input
-                  type="password"
-                  className={inputClass}
-                  placeholder="Repeat password"
-                  autoComplete="new-password"
-                  value={form.confirmPassword}
-                  onChange={(e) =>
-                    update('confirmPassword', e.target.value)
-                  }
-                  required
-                />
-              </div>
-            </div>
-
-            <label className="flex items-start gap-3 text-xs leading-5 text-emerald-900">
-              <input
-                type="checkbox"
-                className="mt-1 accent-emerald-700"
-                checked={form.agreed}
-                onChange={(e) => update('agreed', e.target.checked)}
-              />
-              <span>
-                I agree to the Hayleys Information Security Standard
-                and acknowledge that stock transactions are audited.
-              </span>
+            <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              Operational Role *
             </label>
-
-            {error && (
-              <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                {error}
-              </p>
-            )}
-
-            {success && (
-              <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-                {success}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-[#005b3b] px-4 py-4 font-bold text-white shadow-md transition hover:bg-[#03432e]"
+            <select
+              value={form.role}
+              onChange={(e) => update('role', e.target.value)}
+              className={inputClass}
             >
-              Validate Registration (Demo) →
-            </button>
-          </form>
-
-          <div className="mt-7 border-t border-emerald-100 pt-5 text-center text-xs text-slate-500">
-            Already registered?{' '}
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="font-bold text-emerald-800 hover:underline"
-            >
-              Sign In
-            </button>
+              {roles.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      </section>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                Password *
+              </label>
+              <input
+                required
+                type="password"
+                placeholder="Strong password"
+                value={form.password}
+                onChange={(e) => update('password', e.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                Confirm Password *
+              </label>
+              <input
+                required
+                type="password"
+                placeholder="Repeat password"
+                value={form.confirmPassword}
+                onChange={(e) => update('confirmPassword', e.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-emerald-50/70 p-3 text-[11px]">
+            {checks.map((c) => (
+              <span
+                key={c.label}
+                className={c.met ? 'font-bold text-emerald-700' : 'text-slate-500'}
+              >
+                {c.met ? '✓' : '○'} {c.label}
+              </span>
+            ))}
+          </div>
+
+          <label className="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.agreed}
+              onChange={(e) => update('agreed', e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#054332]"
+            />
+            <span>
+              I agree to Hayleys Consumer RBAC security policies and immutable stock audit logging.
+            </span>
+          </label>
+
+          {error && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-xl bg-[#054332] py-3 text-sm font-bold text-white shadow-sm hover:bg-[#0a5a43] disabled:opacity-50"
+          >
+            {loading ? 'Creating Account...' : 'Register & Sign In'}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

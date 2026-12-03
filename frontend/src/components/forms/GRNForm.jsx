@@ -1,6 +1,5 @@
 import { useState } from 'react';
-
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import apiClient from '../../api/apiClient';
 
 function getReceiveLines(po) {
   return (po?.items || [])
@@ -28,7 +27,6 @@ function formatCurrency(value) {
 export default function GRNForm({
   purchaseOrders = [],
   initialPo = null,
-  token,
   onClose,
   onRecorded,
 }) {
@@ -47,9 +45,10 @@ export default function GRNForm({
       po.status !== 'CANCELLED' &&
       (po.items || []).some((item) => Number(item.remaining_qty) > 0)
   );
+
   const selectedPo =
     eligibleOrders.find((po) => String(po.po_id) === String(selectedPoId)) ||
-    (String(initialPo?.po_id) === String(selectedPoId) ? initialPo : null);
+    (initialPo?.po_id && String(initialPo.po_id) === String(selectedPoId) ? initialPo : null);
 
   const selectPurchaseOrder = (poId) => {
     setSelectedPoId(poId);
@@ -100,6 +99,7 @@ export default function GRNForm({
       setErrorMsg('Select a purchase order to receive.');
       return;
     }
+
     const deliveredItems = receiveLines.filter(
       (line) => Number(line.actual_received_qty) > 0
     );
@@ -107,6 +107,7 @@ export default function GRNForm({
       setErrorMsg('Enter a received quantity greater than 0 for at least one item.');
       return;
     }
+
     if (
       deliveredItems.some(
         (line) =>
@@ -114,7 +115,9 @@ export default function GRNForm({
           Number(line.rejected_qty) > Number(line.actual_received_qty)
       )
     ) {
-      setErrorMsg('Received quantities cannot exceed the remaining PO quantities, and rejected quantities cannot exceed received quantities.');
+      setErrorMsg(
+        'Received quantities cannot exceed the remaining PO quantities, and rejected quantities cannot exceed received quantities.'
+      );
       return;
     }
 
@@ -129,42 +132,38 @@ export default function GRNForm({
 
     setSubmitting(true);
     try {
-      const response = await fetch(
-        `${API_BASE}/v1/receiving/purchase-orders/${selectedPo.po_id}/receive`,
+      const response = await apiClient.post(
+        `/api/v1/receiving/purchase-orders/${selectedPo.po_id}/receive`,
         {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({
-            warehouse_id: selectedPo.warehouse_id || 1,
-            notes: notes || null,
-            items: deliveredItems.map((line) => ({
-              po_item_id: line.po_item_id,
-              product_id: line.product_id,
-              actual_received_qty: Number(line.actual_received_qty),
-              rejected_qty: Number(line.rejected_qty) || 0,
-              batch_number: line.batch_number.trim() || null,
-              remarks:
-                Number(line.rejected_qty) > 0
-                  ? `Condition: ${Number(line.rejected_qty) >= Number(line.actual_received_qty) ? 'Rejected' : 'Partially rejected'}`
-                  : 'Condition: Accepted',
-            })),
-          }),
+          warehouse_id: selectedPo.warehouse_id || 1,
+          notes: notes || null,
+          items: deliveredItems.map((line) => ({
+            po_item_id: line.po_item_id,
+            product_id: line.product_id,
+            actual_received_qty: Number(line.actual_received_qty),
+            rejected_qty: Number(line.rejected_qty) || 0,
+            batch_number: line.batch_number.trim() || null,
+            remarks:
+              Number(line.rejected_qty) > 0
+                ? `Condition: ${
+                    Number(line.rejected_qty) >= Number(line.actual_received_qty)
+                      ? 'Rejected'
+                      : 'Partially rejected'
+                  }`
+                : 'Condition: Accepted',
+          })),
         }
       );
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.detail || 'Failed to record warehouse receiving.');
-      }
 
+      const data = response.data;
       onRecorded?.(
         `GRN ${data.grn_number} recorded by ${data.received_by_name}! PO ${data.po_number} is now ${data.po_status}.`
       );
       onClose();
     } catch (error) {
-      setErrorMsg(error.message || 'Failed to record warehouse receiving.');
+      setErrorMsg(
+        error.response?.data?.detail || error.message || 'Failed to record warehouse receiving.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -213,7 +212,10 @@ export default function GRNForm({
 
         <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-4 sm:p-6">
           {errorMsg && (
-            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            >
               {errorMsg}
             </div>
           )}
@@ -232,10 +234,11 @@ export default function GRNForm({
               <option value="">Choose a purchase order</option>
               {eligibleOrders.map((po) => (
                 <option key={po.po_id} value={po.po_id}>
-                  {po.po_number} · {po.supplier_name} ({Number(po.total_amount || 0).toLocaleString('en-US')} Rs.)
+                  {po.po_number} · {po.supplier_name} (
+                  {Number(po.total_amount || 0).toLocaleString('en-US')} Rs.)
                 </option>
               ))}
-              {initialPo && !eligibleOrders.some((po) => po.po_id === initialPo.po_id) && (
+              {initialPo?.po_id && !eligibleOrders.some((po) => po.po_id === initialPo.po_id) && (
                 <option value={initialPo.po_id}>
                   {initialPo.po_number} · {initialPo.supplier_name}
                 </option>
@@ -250,16 +253,22 @@ export default function GRNForm({
                 </div>
                 <div className="rounded-lg border border-[#d5eadf] bg-white p-3">
                   <p className="text-[10px] font-bold uppercase text-gray-500">Supplier / Vendor</p>
-                  <p className="mt-1 truncate text-sm font-bold">{selectedPo.supplier_name || 'Supplier'}</p>
+                  <p className="mt-1 truncate text-sm font-bold">
+                    {selectedPo.supplier_name || 'Supplier'}
+                  </p>
                 </div>
                 <div className="rounded-lg border border-[#d5eadf] bg-white p-3">
                   <p className="text-[10px] font-bold uppercase text-gray-500">PO Committed Value</p>
-                  <p className="mt-1 font-mono text-sm font-bold">{formatCurrency(selectedPo.total_amount)}</p>
+                  <p className="mt-1 font-mono text-sm font-bold">
+                    {formatCurrency(selectedPo.total_amount)}
+                  </p>
                 </div>
               </div>
             ) : (
               <p className="mt-2 text-xs text-gray-500">
-                {eligibleOrders.length ? 'Select an order to view its items.' : 'No open purchase orders are available to receive.'}
+                {eligibleOrders.length
+                  ? 'Select an order to view its items.'
+                  : 'No open purchase orders are available to receive.'}
               </p>
             )}
           </section>
@@ -325,7 +334,11 @@ export default function GRNForm({
                       <tr key={line.po_item_id}>
                         <td className="px-3 py-3">
                           <p className="font-bold text-[#10251d]">{line.product_name}</p>
-                          {line.sku_code && <p className="mt-0.5 font-mono text-[10px] text-gray-500">{line.sku_code}</p>}
+                          {line.sku_code && (
+                            <p className="mt-0.5 font-mono text-[10px] text-gray-500">
+                              {line.sku_code}
+                            </p>
+                          )}
                         </td>
                         <td className="px-3 py-3 text-center">
                           <span className="inline-block rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono font-bold text-[#006241]">
@@ -343,13 +356,23 @@ export default function GRNForm({
                             max={line.remaining_qty}
                             step="1"
                             value={line.actual_received_qty}
-                            onChange={(event) => updateLine(index, 'actual_received_qty', event.target.value)}
+                            onChange={(event) =>
+                              updateLine(index, 'actual_received_qty', event.target.value)
+                            }
                             className="w-24 rounded-lg border border-[#cce9d9] px-2 py-2 text-center font-mono text-sm outline-none focus:border-[#006241]"
                           />
                         </td>
                         <td className="px-3 py-3 text-center">
-                          <span className={`rounded-full px-2.5 py-1 font-semibold ${variance === 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>
-                            {variance === 0 ? '✓ Match (0)' : `${variance > 0 ? '+' : ''}${variance}`}
+                          <span
+                            className={`rounded-full px-2.5 py-1 font-semibold ${
+                              variance === 0
+                                ? 'bg-emerald-50 text-emerald-800'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {variance === 0
+                              ? '✓ Match (0)'
+                              : `${variance > 0 ? '+' : ''}${variance}`}
                           </span>
                         </td>
                         <td className="px-3 py-3">
@@ -357,7 +380,9 @@ export default function GRNForm({
                             type="text"
                             aria-label={`Batch or lot number for ${line.product_name}`}
                             value={line.batch_number}
-                            onChange={(event) => updateLine(index, 'batch_number', event.target.value)}
+                            onChange={(event) =>
+                              updateLine(index, 'batch_number', event.target.value)
+                            }
                             placeholder="LOT-GRN-6812"
                             className="w-32 rounded-lg border border-[#cce9d9] px-2 py-2 font-mono text-xs outline-none focus:border-[#006241]"
                           />
@@ -390,18 +415,21 @@ export default function GRNForm({
                           <span className="mt-1 block text-[10px] text-gray-500">
                             {line.rejected_qty} rejected
                           </span>
-                          {line.rejected_qty > 0 && line.rejected_qty < line.actual_received_qty && (
-                            <input
-                              aria-label={`Rejected quantity for ${line.product_name}`}
-                              type="number"
-                              min="1"
-                              max={line.actual_received_qty}
-                              step="1"
-                              value={line.rejected_qty}
-                              onChange={(event) => updateLine(index, 'rejected_qty', Number(event.target.value))}
-                              className="mt-1 w-32 rounded-lg border border-[#cce9d9] px-2 py-1 text-center text-xs outline-none focus:border-[#006241]"
-                            />
-                          )}
+                          {line.rejected_qty > 0 &&
+                            line.rejected_qty < line.actual_received_qty && (
+                              <input
+                                aria-label={`Rejected quantity for ${line.product_name}`}
+                                type="number"
+                                min="1"
+                                max={line.actual_received_qty}
+                                step="1"
+                                value={line.rejected_qty}
+                                onChange={(event) =>
+                                  updateLine(index, 'rejected_qty', Number(event.target.value))
+                                }
+                                className="mt-1 w-32 rounded-lg border border-[#cce9d9] px-2 py-1 text-center text-xs outline-none focus:border-[#006241]"
+                              />
+                            )}
                         </td>
                       </tr>
                     );
@@ -428,10 +456,13 @@ export default function GRNForm({
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#cce9d9] bg-[#f1fbf5] px-4 py-3">
             <div>
               <p className="text-sm font-bold text-[#10251d]">
-                {receivedTotal === remainingTotal ? 'Quantities match remaining PO balance' : 'Quantity variance against remaining PO balance'}
+                {receivedTotal === remainingTotal
+                  ? 'Quantities match remaining PO balance'
+                  : 'Quantity variance against remaining PO balance'}
               </p>
               <p className="mt-1 text-xs text-gray-600">
-                Remaining: {remainingTotal.toLocaleString()} units · Receiving: {receivedTotal.toLocaleString()} units
+                Remaining: {remainingTotal.toLocaleString()} units · Receiving:{' '}
+                {receivedTotal.toLocaleString()} units
               </p>
             </div>
             <div className="text-right">

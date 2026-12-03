@@ -1,16 +1,16 @@
 // frontend/src/components/forms/CreatePO.jsx
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
-
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
+import apiClient from '../../api/apiClient';
 
 export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSuccess, initialPo = null }) {
-  const { token, activeHub } = useSelector((state) => state.auth);
+  const { activeHub } = useSelector((state) => state.auth);
 
   const [suppliers, setSuppliers] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [supplierId, setSupplierId] = useState(initialPo?.supplier_id || '');
-  const [warehouseId, setWarehouseId] = useState(initialPo?.warehouse_id || activeHub?.id || 1);
+  const [warehouseId, setWarehouseId] = useState(initialPo?.warehouse_id || activeHub?.id || '');
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(
     initialPo?.expected_delivery_date ? String(initialPo.expected_delivery_date).slice(0, 10) : ''
   );
@@ -32,50 +32,51 @@ export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSucces
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Fetch real Suppliers and Products from PostgreSQL on modal open
   useEffect(() => {
     if (!isOpen) return;
     async function loadReferenceData() {
       setLoadingRefs(true);
+      setErrorMsg('');
       try {
-        const headers = {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        };
-        const [supRes, prodRes] = await Promise.all([
-          fetch(`${API_BASE}/v1/suppliers`, { headers }),
-          fetch(`${API_BASE}/v1/catalog-products`, { headers }),
+        const [supRes, prodRes, whRes] = await Promise.all([
+          apiClient.get('/api/v1/suppliers'),
+          apiClient.get('/api/v1/catalog-products'),
+          apiClient.get('/api/v1/warehouses'),
         ]);
 
-        if (supRes.ok) {
-          const supData = await supRes.json();
-          setSuppliers(supData);
-          if (!initialPo && supData.length > 0) {
-            setSupplierId(supData[0].supplier_id);
-          }
+        const supData = supRes.data || [];
+        setSuppliers(supData);
+        if (!initialPo && supData.length > 0) {
+          setSupplierId(supData[0].supplier_id);
         }
 
-        if (prodRes.ok) {
-          const prodData = await prodRes.json();
-          setCatalogProducts(prodData);
-          if (!initialPo && prodData.length > 0) {
-            setLineItems([
-              {
-                product_id: prodData[0].product_id,
-                ordered_qty: 50,
-                unit_cost: prodData[0].default_cost || 500.0,
-              },
-            ]);
-          }
+        const whData = whRes.data || [];
+        setWarehouses(whData);
+        if (!initialPo && whData.length > 0) {
+          setWarehouseId(whData[0].warehouse_id);
+        }
+
+        const prodData = prodRes.data || [];
+        setCatalogProducts(prodData);
+        if (!initialPo && prodData.length > 0) {
+          setLineItems([
+            {
+              product_id: prodData[0].product_id,
+              ordered_qty: 50,
+              unit_cost: prodData[0].default_cost || 500.0,
+            },
+          ]);
         }
       } catch (err) {
-        setErrorMsg('Unable to load suppliers and products from database.');
+        setErrorMsg(
+          err.response?.data?.detail || 'Unable to load suppliers, warehouses, and products.'
+        );
       } finally {
         setLoadingRefs(false);
       }
     }
     loadReferenceData();
-  }, [isOpen, token, initialPo]);
+  }, [isOpen, initialPo]);
 
   if (!isOpen) return null;
 
@@ -137,7 +138,7 @@ export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSucces
 
     const productIds = lineItems.map((i) => Number(i.product_id));
     if (new Set(productIds).size !== productIds.length) {
-      setErrorMsg('Duplicate products detected. Please combine quantities into a single line item.');
+      setErrorMsg('Duplicate products detected. Combine quantities into a single line item.');
       return;
     }
 
@@ -149,14 +150,9 @@ export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSucces
     setSubmitting(true);
     try {
       const isEdit = Boolean(initialPo?.po_id);
-      const url = isEdit
-        ? `${API_BASE}/v1/purchase-orders/${initialPo.po_id}`
-        : `${API_BASE}/v1/purchase-orders`;
-      const method = isEdit ? 'PUT' : 'POST';
-
       const payload = {
         supplier_id: Number(supplierId),
-        warehouse_id: Number(warehouseId) || 1,
+        warehouse_id: Number(warehouseId) || warehouses[0]?.warehouse_id || 1,
         expected_delivery_date: expectedDeliveryDate || null,
         status,
         notes: notes.trim() || null,
@@ -167,25 +163,15 @@ export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSucces
         })),
       };
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify(payload),
-      });
+      const res = isEdit
+        ? await apiClient.put(`/api/v1/purchase-orders/${initialPo.po_id}`, payload)
+        : await apiClient.post('/api/v1/purchase-orders', payload);
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Failed to save Purchase Order.');
-      }
-
-      if (onPoCreated) onPoCreated(data);
-      if (onSuccess) onSuccess(data);
-      if (onClose) onClose();
+      onPoCreated?.(res.data);
+      onSuccess?.(res.data);
+      onClose?.();
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(err.response?.data?.detail || 'Failed to save Purchase Order.');
     } finally {
       setSubmitting(false);
     }
@@ -241,7 +227,7 @@ export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSucces
                 onChange={(e) => setSupplierId(Number(e.target.value))}
               >
                 {suppliers.length === 0 ? (
-                  <option value="">Loading suppliers from database...</option>
+                  <option value="">Loading suppliers...</option>
                 ) : (
                   suppliers.map((s) => (
                     <option key={s.supplier_id} value={s.supplier_id}>
@@ -258,11 +244,21 @@ export default function CreatePO({ isOpen = true, onClose, onPoCreated, onSucces
                 Target Warehouse Hub *
               </label>
               <select
+                required
+                disabled={loadingRefs}
                 className={inputClass}
                 value={warehouseId}
                 onChange={(e) => setWarehouseId(Number(e.target.value))}
               >
-                <option value={1}>Central Distribution Hub A (Colombo)</option>
+                {warehouses.length === 0 ? (
+                  <option value="">Loading warehouses...</option>
+                ) : (
+                  warehouses.map((w) => (
+                    <option key={w.warehouse_id} value={w.warehouse_id}>
+                      {w.warehouse_name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
