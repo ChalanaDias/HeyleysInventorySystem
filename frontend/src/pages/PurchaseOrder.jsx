@@ -2,11 +2,10 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
+import apiClient from '../api/apiClient';
 import { Can, hasPermission } from '../utils/permissions';
 import CreatePO from '../components/forms/CreatePO.jsx';
 import GRNForm from '../components/forms/GRNForm.jsx';
-
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:5000/api';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'];
 
@@ -48,67 +47,46 @@ export default function PurchaseOrder() {
   const canViewPo = hasPermission(user, 'po:view');
   const canViewGrn = hasPermission(user, ['grn:view', 'grn:receive']);
 
-  const authHeaders = React.useMemo(
-    () => ({
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    }),
-    [token]
-  );
-
-  // Fetch Purchase Orders from backend
-  async function loadPurchaseOrders() {
+  // Fetch Purchase Orders from backend via apiClient
+  async function loadPurchaseOrders(overrideSearch = searchQuery, overrideStatus = statusFilter) {
     if (!canViewPo) return;
     setLoading(true);
     setErrorMsg('');
     try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.append('search', searchQuery.trim());
-      if (statusFilter !== 'ALL') params.append('status', statusFilter);
+      const params = {};
+      if (overrideSearch.trim()) params.search = overrideSearch.trim();
+      if (overrideStatus !== 'ALL') params.status = overrideStatus;
 
-      const queryString = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`${API_BASE}/v1/purchase-orders${queryString}`, {
-        headers: authHeaders,
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || 'Failed to load purchase orders.');
-      }
-
-      const data = await res.json();
-      setPurchaseOrders(data);
+      const res = await apiClient.get('/api/v1/purchase-orders', { params });
+      setPurchaseOrders(res.data || []);
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to load purchase orders.');
     } finally {
       setLoading(false);
     }
   }
 
-  // Fetch Goods Received Notes (GRN) history
+  // Fetch Goods Received Notes (GRN) history via apiClient
   async function loadGrns() {
     if (!canViewGrn) return;
     try {
-      const res = await fetch(`${API_BASE}/v1/receiving/grns`, {
-        headers: authHeaders,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setGrnRecords(data);
-      }
+      const res = await apiClient.get('/api/v1/receiving/grns');
+      setGrnRecords(res.data || []);
     } catch (err) {
       console.warn('Unable to load GRNs:', err.message);
     }
   }
 
   useEffect(() => {
-    loadPurchaseOrders();
+    loadPurchaseOrders(searchQuery, statusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, statusFilter]);
 
   useEffect(() => {
     if (activeTab === 'grns') {
       loadGrns();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, token]);
 
   useEffect(() => {
@@ -125,25 +103,21 @@ export default function PurchaseOrder() {
   // Handle Search Form Submit
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    loadPurchaseOrders();
+    loadPurchaseOrders(searchQuery, statusFilter);
   };
 
   // Approve or Cancel PO via PATCH /api/v1/purchase-orders/{po_id}/status
   const handleStatusChange = async (po, nextStatus) => {
     setErrorMsg('');
     try {
-      const res = await fetch(`${API_BASE}/v1/purchase-orders/${po.po_id}/status`, {
-        method: 'PATCH',
-        headers: authHeaders,
-        body: JSON.stringify({ status: nextStatus }),
+      const res = await apiClient.patch(`/api/v1/purchase-orders/${po.po_id}/status`, {
+        status: nextStatus,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `Failed to mark PO as ${nextStatus}.`);
-
+      const data = res.data;
       setPurchaseOrders((prev) => prev.map((item) => (item.po_id === data.po_id ? data : item)));
       setNotice(`Purchase Order ${data.po_number} updated to ${data.status}.`);
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(err.response?.data?.detail || `Failed to mark PO as ${nextStatus}.`);
     }
   };
 
@@ -169,11 +143,24 @@ export default function PurchaseOrder() {
               Purchase Orders &amp; Warehouse Receiving (GRN)
             </h1>
             <p className="mt-1 text-sm text-gray-600">
-              Create multi-item supplier purchase orders, approve replenishments, and record actual delivered quantities at the warehouse dock.
+              Create multi-item supplier purchase orders, approve replenishments, and record actual
+              delivered quantities at the warehouse dock.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <Can permission="grn:receive">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setReceivingPo({});
+                }}
+                className="rounded-xl border border-[#bce3d0] bg-[#eef7f2] px-4 py-2.5 text-sm font-bold text-[#006241] shadow-sm hover:bg-[#d1f0e4]"
+              >
+                📦 Record GRN
+              </button>
+            </Can>
             <Can permission="po:create">
               <button
                 type="button"
@@ -193,13 +180,17 @@ export default function PurchaseOrder() {
         {notice && (
           <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
             <span>{notice}</span>
-            <button onClick={() => setNotice('')}>✕</button>
+            <button type="button" onClick={() => setNotice('')}>
+              ✕
+            </button>
           </div>
         )}
         {errorMsg && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
             <span>{errorMsg}</span>
-            <button onClick={() => setErrorMsg('')}>✕</button>
+            <button type="button" onClick={() => setErrorMsg('')}>
+              ✕
+            </button>
           </div>
         )}
 
@@ -240,7 +231,7 @@ export default function PurchaseOrder() {
           </div>
         </div>
 
-        {/* Mode Switch Tabs (Purchase Orders vs GRN Receiving Log) */}
+        {/* Mode Switch Tabs */}
         <div className="flex gap-2 rounded-2xl border border-[#d5eadf] bg-white p-2 shadow-sm">
           {canViewPo && (
             <button
@@ -293,6 +284,7 @@ export default function PurchaseOrder() {
                   onClick={() => {
                     setSearchQuery('');
                     setStatusFilter('ALL');
+                    loadPurchaseOrders('', 'ALL');
                   }}
                   className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
@@ -342,7 +334,8 @@ export default function PurchaseOrder() {
                   ) : purchaseOrders.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
-                        No purchase orders found. Click &ldquo;+ Create Purchase Order&rdquo; to create one.
+                        No purchase orders found. Click &ldquo;+ Create Purchase Order&rdquo; to
+                        create one.
                       </td>
                     </tr>
                   ) : (
@@ -358,7 +351,9 @@ export default function PurchaseOrder() {
                         <React.Fragment key={po.po_id}>
                           <tr className="hover:bg-gray-50 align-middle">
                             <td className="px-4 py-4">
-                              <div className="font-mono font-bold text-[#006241]">{po.po_number}</div>
+                              <div className="font-mono font-bold text-[#006241]">
+                                {po.po_number}
+                              </div>
                               <div className="text-xs text-gray-400">
                                 Date: {po.order_date ? String(po.order_date).slice(0, 10) : 'Today'}
                               </div>
@@ -375,7 +370,8 @@ export default function PurchaseOrder() {
 
                             <td className="px-4 py-4">
                               <div className="font-semibold text-[#10251d]">
-                                {(po.items || []).length} Product(s) • {totalReceived} / {totalOrdered} Units Received
+                                {(po.items || []).length} Product(s) • {totalReceived} /{' '}
+                                {totalOrdered} Units Received
                               </div>
                               <button
                                 type="button"
@@ -387,7 +383,10 @@ export default function PurchaseOrder() {
                             </td>
 
                             <td className="px-4 py-4 text-right font-extrabold text-[#10251d]">
-                              Rs. {Number(po.total_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                              Rs.{' '}
+                              {Number(po.total_amount || 0).toLocaleString('en-US', {
+                                minimumFractionDigits: 2,
+                              })}
                             </td>
 
                             <td className="px-4 py-4">
@@ -402,7 +401,6 @@ export default function PurchaseOrder() {
 
                             <td className="px-4 py-4 text-right">
                               <div className="flex flex-wrap items-center justify-end gap-2">
-                                {/* Approve & Cancel buttons for PENDING orders */}
                                 {po.status === 'PENDING' && (
                                   <Can permission="po:approve">
                                     <button
@@ -422,7 +420,6 @@ export default function PurchaseOrder() {
                                   </Can>
                                 )}
 
-                                {/* Edit button for PENDING / DRAFT orders */}
                                 {(po.status === 'PENDING' || po.status === 'DRAFT') && (
                                   <Can permission="po:create">
                                     <button
@@ -438,7 +435,6 @@ export default function PurchaseOrder() {
                                   </Can>
                                 )}
 
-                                {/* Warehouse Manager Receiving (GRN) Button */}
                                 {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
                                   <Can permission="grn:receive">
                                     <button
@@ -457,7 +453,6 @@ export default function PurchaseOrder() {
                             </td>
                           </tr>
 
-                          {/* Expanded Line Items Sub-Table */}
                           {isExpanded && (
                             <tr className="bg-[#f8fcfa]">
                               <td colSpan={6} className="px-6 py-4">
@@ -470,7 +465,9 @@ export default function PurchaseOrder() {
                                       <tr className="border-b bg-[#eef7f2] text-[#0d5236]">
                                         <th className="px-3 py-2">SKU / Product</th>
                                         <th className="px-3 py-2 text-right">Ordered Qty</th>
-                                        <th className="px-3 py-2 text-right">Actual Received Qty</th>
+                                        <th className="px-3 py-2 text-right">
+                                          Actual Received Qty
+                                        </th>
                                         <th className="px-3 py-2 text-right">Remaining Qty</th>
                                         <th className="px-3 py-2 text-right">Unit Cost (Rs.)</th>
                                         <th className="px-3 py-2 text-right">Line Total (Rs.)</th>
@@ -493,10 +490,14 @@ export default function PurchaseOrder() {
                                             {item.remaining_qty}
                                           </td>
                                           <td className="px-3 py-2 text-right">
-                                            {Number(item.unit_cost).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                            {Number(item.unit_cost).toLocaleString('en-US', {
+                                              minimumFractionDigits: 2,
+                                            })}
                                           </td>
                                           <td className="px-3 py-2 text-right font-bold">
-                                            {Number(item.line_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                            {Number(item.line_total).toLocaleString('en-US', {
+                                              minimumFractionDigits: 2,
+                                            })}
                                           </td>
                                         </tr>
                                       ))}
@@ -571,7 +572,9 @@ export default function PurchaseOrder() {
                             </td>
                             <td className="px-3 py-2 text-right">{gi.accepted_qty}</td>
                             <td className="px-3 py-2 text-right text-red-600">{gi.rejected_qty}</td>
-                            <td className="px-3 py-2 text-right font-semibold">{gi.remaining_qty}</td>
+                            <td className="px-3 py-2 text-right font-semibold">
+                              {gi.remaining_qty}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -608,11 +611,11 @@ export default function PurchaseOrder() {
         />
       )}
 
+      {/* Warehouse Receiving (GRN) Modal */}
       {receivingPo && (
         <GRNForm
           purchaseOrders={purchaseOrders}
           initialPo={receivingPo}
-          token={token}
           onClose={() => setReceivingPo(null)}
           onRecorded={(message) => {
             setNotice(message);

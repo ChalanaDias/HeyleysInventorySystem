@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDispatch } from 'react-redux';
+import { adjustInventoryStock } from '../../store/slices/inventorySlice';
 
 const REASONS = [
   'Cycle Count Variance Correction',
   'Damaged / Broken in Warehouse',
   'Internal Quality Quarantine (QA)',
   'Dock Receipt Discrepancy Adjustment',
-  'Inter-Hub Transfer Intake'
+  'Inter-Hub Transfer Intake',
 ];
 
-export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
+export default function BatchAdjustStock({ items = [], onClose, onSuccess }) {
+  const dispatch = useDispatch();
   const [selectedSkuId, setSelectedSkuId] = useState(items[0]?.id || '');
-  const [adjustmentType, setAdjustmentType] = useState('increase'); // 'increase' or 'decrease'
+  const [adjustmentType, setAdjustmentType] = useState('increase');
   const [quantity, setQuantity] = useState(10);
   const [reason, setReason] = useState(REASONS[0]);
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const firstInputRef = useRef(null);
 
   useEffect(() => {
@@ -30,36 +34,39 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
+    setErrorMsg('');
+
+    if (!selectedItem) {
+      setErrorMsg('Please select a valid SKU.');
+      return;
+    }
 
     const delta = adjustmentType === 'increase' ? Number(quantity) : -Number(quantity);
+    if (delta < 0 && Math.abs(delta) > (selectedItem.avail ?? 0)) {
+      setErrorMsg(`Cannot deduct ${Math.abs(delta)} units. Only ${selectedItem.avail ?? 0} units available.`);
+      return;
+    }
 
-    const payload = {
-      skuId: selectedSkuId,
-      delta,
-      reason,
-      notes,
-      timestamp: new Date().toISOString()
-    };
-
+    setIsSubmitting(true);
     try {
-      const apiUrl = import.meta.env?.VITE_API_BASE_URL 
-        ? `${import.meta.env.VITE_API_BASE_URL}/inventory/adjust` 
-        : 'http://localhost:5000/api/inventory/adjust';
+      await dispatch(
+        adjustInventoryStock({
+          product_id: selectedItem.product_id,
+          sku: selectedItem.sku || selectedItem.id,
+          delta,
+          reason,
+          notes: notes.trim() || null,
+        })
+      ).unwrap();
 
-      await fetch(apiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-    } catch (err) {
-      console.warn('Backend offline. Adjusting stock locally:', err.message);
-    } finally {
-      if (onAdjusted && selectedSkuId) {
-        onAdjusted(selectedSkuId, delta);
-      }
-      setIsSubmitting(false);
+      onSuccess?.(
+        `Stock for ${selectedItem.id} adjusted by ${delta > 0 ? `+${delta}` : delta} units.`
+      );
       onClose();
+    } catch (err) {
+      setErrorMsg(typeof err === 'string' ? err : 'Failed to adjust stock.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -71,7 +78,6 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
       }}
     >
       <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-lg overflow-hidden my-8">
-        {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-gray-100 bg-[#f7fcf9]">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-[#eef7f2] border border-[#bce3d0] text-[#0d5236] flex items-center justify-center font-bold">
@@ -91,8 +97,13 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
           </button>
         </div>
 
-        {/* Form */}
         <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
+          {errorMsg && (
+            <div className="p-3 bg-red-50 text-red-800 text-xs rounded-lg font-semibold border border-red-200">
+              {errorMsg}
+            </div>
+          )}
+
           <div className="flex flex-col gap-1">
             <label className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">
               Select Target SKU / Item
@@ -108,9 +119,7 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
                   {item.id} - {item.name} ({item.avail ?? 0} Avail)
                 </option>
               ))}
-              {items.length === 0 && (
-                <option value="">No items available</option>
-              )}
+              {items.length === 0 && <option value="">No items available</option>}
             </select>
           </div>
 
@@ -161,7 +170,9 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
               className="bg-[#f8faf9] border border-gray-200 rounded-lg p-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#00c993]"
             >
               {REASONS.map((r) => (
-                <option key={r} value={r}>{r}</option>
+                <option key={r} value={r}>
+                  {r}
+                </option>
               ))}
             </select>
           </div>
@@ -179,7 +190,6 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
             />
           </div>
 
-          {/* Footer */}
           <div className="flex justify-end items-center gap-2.5 pt-3 border-t border-gray-100 mt-2">
             <button
               type="button"
@@ -190,7 +200,7 @@ export default function BatchAdjustStock({ items = [], onClose, onAdjusted }) {
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || items.length === 0}
               className="px-4 py-2 bg-[#006241] hover:bg-[#004e34] disabled:opacity-60 text-white rounded-lg text-xs font-bold shadow-sm transition-colors"
             >
               {isSubmitting ? 'Applying Adjustment...' : 'Commit Stock Adjustment'}
