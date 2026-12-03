@@ -1,7 +1,8 @@
 // frontend/src/pages/login.jsx
 import { useState } from 'react';
+import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import { setAuthenticatedSession } from '../auth';
+import { setCredentials } from '../store/slices/authSlice';
 
 const features = [
   {
@@ -79,8 +80,8 @@ function Icon({ name, size = 18 }) {
 }
 
 export default function Login() {
-  const navigate = useNavigate();
   const dispatch = useDispatch();
+  const navigate = useNavigate();
 
   const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('admin@hayleys.com');
@@ -112,8 +113,10 @@ export default function Login() {
     }
 
     try {
-      const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-      const response = await fetch(`${apiBaseUrl}/api/auth/login`, {
+      const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000')
+        .replace(/\/+$/, '')
+        .replace(/\/api(?:\/v1)?$/, '');
+      const response = await fetch(`${apiBaseUrl}/api/v1/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), password }),
@@ -125,12 +128,19 @@ export default function Login() {
         throw new Error(data.detail || 'Invalid email or password.');
       }
 
-      setAuthenticatedSession(data.access_token, {
-        userId: data.user_id,
-        fullName: data.full_name,
-        email: data.email,
-        role: data.role,
-      });
+      const user = data.user;
+      dispatch(
+        setCredentials({
+          token: data.access_token,
+          user: {
+            userId: user.user_id,
+            fullName: user.full_name,
+            email: user.email,
+            role: user.role_name,
+            permissions: user.permissions,
+          },
+        })
+      );
       navigate('/inventory');
     } catch (error) {
       setNotice(error.message || 'Unable to sign in. Please try again.');
