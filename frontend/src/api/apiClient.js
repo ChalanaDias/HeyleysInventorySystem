@@ -1,8 +1,6 @@
 import axios from 'axios';
 
 // One shared API configuration for the entire frontend.
-// Strip trailing slashes and any trailing "/api" so requests to "/api/v1/..."
-// never turn into "/api/api/v1/...".
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 const API_BASE_URL = rawBaseUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '');
 
@@ -11,7 +9,7 @@ const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 15000,
+  timeout: 60000,
 });
 
 // Attach the current login token to protected API requests.
@@ -33,6 +31,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       localStorage.removeItem('access_token');
       localStorage.removeItem('hayleys_user');
+      localStorage.removeItem('hayleys_ims_authenticated');
     }
     return Promise.reject(error);
   }
