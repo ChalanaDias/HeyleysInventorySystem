@@ -15,7 +15,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
+<<<<<<< HEAD
+from HeyleysInventorySystem.backend.app.api.v1.api import api_router
+from HeyleysInventorySystem.backend.app.db.database import engine, get_db
+=======
 from HeyleysInventorySystem.backend.app.db.database import get_db, engine, SessionLocal
+>>>>>>> main
 from HeyleysInventorySystem.backend.app.models.base import Base
 import HeyleysInventorySystem.backend.app.models as models
 from HeyleysInventorySystem.backend.app.models.security import (
