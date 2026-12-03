@@ -1,12 +1,11 @@
 // frontend/src/pages/PurchaseOrder.jsx
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
+import { useLocation, useNavigate } from 'react-router-dom';
+import apiClient from '../api/apiClient';
 import { Can, hasPermission } from '../utils/permissions';
 import CreatePO from '../components/forms/CreatePO.jsx';
-
-// Normalize VITE_API_BASE_URL so it always points to "<host>/api" without duplicate "/api"
-const rawApiUrl = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:8000';
-const API_BASE = `${rawApiUrl.replace(/\/+$/, '').replace(/\/api$/, '')}/api`;
+import GRNForm from '../components/forms/GRNForm.jsx';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED'];
 
@@ -21,6 +20,8 @@ function getStatusBadge(status) {
 
 export default function PurchaseOrder() {
   const { token, user } = useSelector((state) => state.auth);
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('orders'); // 'orders' | 'grns'
   const [purchaseOrders, setPurchaseOrders] = useState([]);
@@ -39,76 +40,60 @@ export default function PurchaseOrder() {
   const [editingPo, setEditingPo] = useState(null);
 
   // Warehouse Receiving (GRN) Modal state
-  const [receivingPo, setReceivingPo] = useState(null);
-  const [receiveLines, setReceiveLines] = useState([]);
-  const [receiveNotes, setReceiveNotes] = useState('');
-  const [receivingSubmitting, setReceivingSubmitting] = useState(false);
+  const [receivingPo, setReceivingPo] = useState(() =>
+    location.state?.openGrn ? {} : null
+  );
 
   const canViewPo = hasPermission(user, 'po:view');
   const canViewGrn = hasPermission(user, ['grn:view', 'grn:receive']);
 
-  const authHeaders = React.useMemo(
-    () => ({
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    }),
-    [token]
-  );
-
-  // Fetch Purchase Orders from backend
-  async function loadPurchaseOrders() {
+  // Fetch Purchase Orders from backend via apiClient
+  async function loadPurchaseOrders(overrideSearch = searchQuery, overrideStatus = statusFilter) {
     if (!canViewPo) return;
     setLoading(true);
     setErrorMsg('');
     try {
-      const params = new URLSearchParams();
-      if (searchQuery.trim()) params.append('search', searchQuery.trim());
-      if (statusFilter !== 'ALL') params.append('status', statusFilter);
+      const params = {};
+      if (overrideSearch.trim()) params.search = overrideSearch.trim();
+      if (overrideStatus !== 'ALL') params.status = overrideStatus;
 
-      const queryString = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`${API_BASE}/v1/purchase-orders${queryString}`, {
-        headers: authHeaders,
-      });
-
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || 'Failed to load purchase orders.');
-      }
-
-      const data = await res.json();
-      setPurchaseOrders(data);
+      const res = await apiClient.get('/api/v1/purchase-orders', { params });
+      setPurchaseOrders(res.data || []);
     } catch (err) {
-      setErrorMsg(err.message);
+      setErrorMsg(err.response?.data?.detail || err.message || 'Failed to load purchase orders.');
     } finally {
       setLoading(false);
     }
   }
 
-  // Fetch Goods Received Notes (GRN) history
+  // Fetch Goods Received Notes (GRN) history via apiClient
   async function loadGrns() {
     if (!canViewGrn) return;
     try {
-      const res = await fetch(`${API_BASE}/v1/receiving/grns`, {
-        headers: authHeaders,
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setGrnRecords(data);
-      }
+      const res = await apiClient.get('/api/v1/receiving/grns');
+      setGrnRecords(res.data || []);
     } catch (err) {
       console.warn('Unable to load GRNs:', err.message);
     }
   }
 
   useEffect(() => {
-    loadPurchaseOrders();
+    loadPurchaseOrders(searchQuery, statusFilter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, statusFilter]);
 
   useEffect(() => {
     if (activeTab === 'grns') {
       loadGrns();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, token]);
+
+  useEffect(() => {
+    if (location.state?.openGrn) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   // Hide entire page if user has neither po:view nor grn:view
   if (!canViewPo && !canViewGrn) {
@@ -118,102 +103,21 @@ export default function PurchaseOrder() {
   // Handle Search Form Submit
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    loadPurchaseOrders();
+    loadPurchaseOrders(searchQuery, statusFilter);
   };
 
   // Approve or Cancel PO via PATCH /api/v1/purchase-orders/{po_id}/status
   const handleStatusChange = async (po, nextStatus) => {
     setErrorMsg('');
     try {
-      const res = await fetch(`${API_BASE}/v1/purchase-orders/${po.po_id}/status`, {
-        method: 'PATCH',
-        headers: authHeaders,
-        body: JSON.stringify({ status: nextStatus }),
+      const res = await apiClient.patch(`/api/v1/purchase-orders/${po.po_id}/status`, {
+        status: nextStatus,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `Failed to mark PO as ${nextStatus}.`);
-
+      const data = res.data;
       setPurchaseOrders((prev) => prev.map((item) => (item.po_id === data.po_id ? data : item)));
       setNotice(`Purchase Order ${data.po_number} updated to ${data.status}.`);
     } catch (err) {
-      setErrorMsg(err.message);
-    }
-  };
-
-  // Open Warehouse Manager Receiving Modal for a specific PO
-  const openReceivingModal = (po) => {
-    setErrorMsg('');
-    setReceivingPo(po);
-    setReceiveNotes('');
-    setReceiveLines(
-      (po.items || []).map((item) => ({
-        po_item_id: item.po_item_id,
-        product_id: item.product_id,
-        product_name: item.product_name || `Product #${item.product_id}`,
-        sku_code: item.sku_code || '',
-        ordered_qty: item.ordered_qty,
-        already_received_qty: item.actual_received_qty || 0,
-        remaining_qty: item.remaining_qty,
-        actual_received_qty: item.remaining_qty, // Default to remaining balance
-        rejected_qty: 0,
-        batch_number: '',
-        remarks: '',
-      }))
-    );
-  };
-
-  // Submit Warehouse Receiving (GRN) to POST /api/v1/receiving/purchase-orders/{po_id}/receive
-  const handleRecordReceiving = async (e) => {
-    e.preventDefault();
-    if (!receivingPo) return;
-    setErrorMsg('');
-
-    // Filter only items where delivered quantity > 0
-    const deliveredItems = receiveLines.filter((line) => Number(line.actual_received_qty) > 0);
-    if (deliveredItems.length === 0) {
-      setErrorMsg('Please enter an actual received quantity greater than 0 for at least one item.');
-      return;
-    }
-
-    setReceivingSubmitting(true);
-    try {
-      const payload = {
-        warehouse_id: receivingPo.warehouse_id || 1,
-        notes: receiveNotes.trim() || null,
-        items: deliveredItems.map((line) => ({
-          po_item_id: line.po_item_id,
-          product_id: line.product_id,
-          actual_received_qty: Number(line.actual_received_qty),
-          rejected_qty: Number(line.rejected_qty) || 0,
-          batch_number: line.batch_number.trim() || null,
-          remarks: line.remarks.trim() || null,
-        })),
-      };
-
-      const res = await fetch(
-        `${API_BASE}/v1/receiving/purchase-orders/${receivingPo.po_id}/receive`,
-        {
-          method: 'POST',
-          headers: authHeaders,
-          body: JSON.stringify(payload),
-        }
-      );
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'Failed to record warehouse receiving.');
-      }
-
-      setNotice(
-        `GRN ${data.grn_number} recorded by ${data.received_by_name}! PO ${data.po_number} is now ${data.po_status}.`
-      );
-      setReceivingPo(null);
-      loadPurchaseOrders();
-      loadGrns();
-    } catch (err) {
-      setErrorMsg(err.message);
-    } finally {
-      setReceivingSubmitting(false);
+      setErrorMsg(err.response?.data?.detail || `Failed to mark PO as ${nextStatus}.`);
     }
   };
 
@@ -239,11 +143,24 @@ export default function PurchaseOrder() {
               Purchase Orders &amp; Warehouse Receiving (GRN)
             </h1>
             <p className="mt-1 text-sm text-gray-600">
-              Create multi-item supplier purchase orders, approve replenishments, and record actual delivered quantities at the warehouse dock.
+              Create multi-item supplier purchase orders, approve replenishments, and record actual
+              delivered quantities at the warehouse dock.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <Can permission="grn:receive">
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMsg('');
+                  setReceivingPo({});
+                }}
+                className="rounded-xl border border-[#bce3d0] bg-[#eef7f2] px-4 py-2.5 text-sm font-bold text-[#006241] shadow-sm hover:bg-[#d1f0e4]"
+              >
+                📦 Record GRN
+              </button>
+            </Can>
             <Can permission="po:create">
               <button
                 type="button"
@@ -263,13 +180,17 @@ export default function PurchaseOrder() {
         {notice && (
           <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
             <span>{notice}</span>
-            <button onClick={() => setNotice('')}>✕</button>
+            <button type="button" onClick={() => setNotice('')}>
+              ✕
+            </button>
           </div>
         )}
         {errorMsg && (
           <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
             <span>{errorMsg}</span>
-            <button onClick={() => setErrorMsg('')}>✕</button>
+            <button type="button" onClick={() => setErrorMsg('')}>
+              ✕
+            </button>
           </div>
         )}
 
@@ -310,7 +231,7 @@ export default function PurchaseOrder() {
           </div>
         </div>
 
-        {/* Mode Switch Tabs (Purchase Orders vs GRN Receiving Log) */}
+        {/* Mode Switch Tabs */}
         <div className="flex gap-2 rounded-2xl border border-[#d5eadf] bg-white p-2 shadow-sm">
           {canViewPo && (
             <button
@@ -363,6 +284,7 @@ export default function PurchaseOrder() {
                   onClick={() => {
                     setSearchQuery('');
                     setStatusFilter('ALL');
+                    loadPurchaseOrders('', 'ALL');
                   }}
                   className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50"
                 >
@@ -412,7 +334,8 @@ export default function PurchaseOrder() {
                   ) : purchaseOrders.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
-                        No purchase orders found. Click &ldquo;+ Create Purchase Order&rdquo; to create one.
+                        No purchase orders found. Click &ldquo;+ Create Purchase Order&rdquo; to
+                        create one.
                       </td>
                     </tr>
                   ) : (
@@ -428,7 +351,9 @@ export default function PurchaseOrder() {
                         <React.Fragment key={po.po_id}>
                           <tr className="hover:bg-gray-50 align-middle">
                             <td className="px-4 py-4">
-                              <div className="font-mono font-bold text-[#006241]">{po.po_number}</div>
+                              <div className="font-mono font-bold text-[#006241]">
+                                {po.po_number}
+                              </div>
                               <div className="text-xs text-gray-400">
                                 Date: {po.order_date ? String(po.order_date).slice(0, 10) : 'Today'}
                               </div>
@@ -445,7 +370,8 @@ export default function PurchaseOrder() {
 
                             <td className="px-4 py-4">
                               <div className="font-semibold text-[#10251d]">
-                                {(po.items || []).length} Product(s) • {totalReceived} / {totalOrdered} Units Received
+                                {(po.items || []).length} Product(s) • {totalReceived} /{' '}
+                                {totalOrdered} Units Received
                               </div>
                               <button
                                 type="button"
@@ -457,7 +383,10 @@ export default function PurchaseOrder() {
                             </td>
 
                             <td className="px-4 py-4 text-right font-extrabold text-[#10251d]">
-                              Rs. {Number(po.total_amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                              Rs.{' '}
+                              {Number(po.total_amount || 0).toLocaleString('en-US', {
+                                minimumFractionDigits: 2,
+                              })}
                             </td>
 
                             <td className="px-4 py-4">
@@ -472,7 +401,6 @@ export default function PurchaseOrder() {
 
                             <td className="px-4 py-4 text-right">
                               <div className="flex flex-wrap items-center justify-end gap-2">
-                                {/* Approve & Cancel buttons for PENDING orders */}
                                 {po.status === 'PENDING' && (
                                   <Can permission="po:approve">
                                     <button
@@ -492,7 +420,6 @@ export default function PurchaseOrder() {
                                   </Can>
                                 )}
 
-                                {/* Edit button for PENDING / DRAFT orders */}
                                 {(po.status === 'PENDING' || po.status === 'DRAFT') && (
                                   <Can permission="po:create">
                                     <button
@@ -508,12 +435,14 @@ export default function PurchaseOrder() {
                                   </Can>
                                 )}
 
-                                {/* Warehouse Manager Receiving (GRN) Button */}
                                 {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
                                   <Can permission="grn:receive">
                                     <button
                                       type="button"
-                                      onClick={() => openReceivingModal(po)}
+                                      onClick={() => {
+                                        setErrorMsg('');
+                                        setReceivingPo(po);
+                                      }}
                                       className="rounded-lg bg-[#006241] px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-[#004e34]"
                                     >
                                       📦 Record Receiving
@@ -524,7 +453,6 @@ export default function PurchaseOrder() {
                             </td>
                           </tr>
 
-                          {/* Expanded Line Items Sub-Table */}
                           {isExpanded && (
                             <tr className="bg-[#f8fcfa]">
                               <td colSpan={6} className="px-6 py-4">
@@ -537,7 +465,9 @@ export default function PurchaseOrder() {
                                       <tr className="border-b bg-[#eef7f2] text-[#0d5236]">
                                         <th className="px-3 py-2">SKU / Product</th>
                                         <th className="px-3 py-2 text-right">Ordered Qty</th>
-                                        <th className="px-3 py-2 text-right">Actual Received Qty</th>
+                                        <th className="px-3 py-2 text-right">
+                                          Actual Received Qty
+                                        </th>
                                         <th className="px-3 py-2 text-right">Remaining Qty</th>
                                         <th className="px-3 py-2 text-right">Unit Cost (Rs.)</th>
                                         <th className="px-3 py-2 text-right">Line Total (Rs.)</th>
@@ -560,10 +490,14 @@ export default function PurchaseOrder() {
                                             {item.remaining_qty}
                                           </td>
                                           <td className="px-3 py-2 text-right">
-                                            {Number(item.unit_cost).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                            {Number(item.unit_cost).toLocaleString('en-US', {
+                                              minimumFractionDigits: 2,
+                                            })}
                                           </td>
                                           <td className="px-3 py-2 text-right font-bold">
-                                            {Number(item.line_total).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                            {Number(item.line_total).toLocaleString('en-US', {
+                                              minimumFractionDigits: 2,
+                                            })}
                                           </td>
                                         </tr>
                                       ))}
@@ -638,7 +572,9 @@ export default function PurchaseOrder() {
                             </td>
                             <td className="px-3 py-2 text-right">{gi.accepted_qty}</td>
                             <td className="px-3 py-2 text-right text-red-600">{gi.rejected_qty}</td>
-                            <td className="px-3 py-2 text-right font-semibold">{gi.remaining_qty}</td>
+                            <td className="px-3 py-2 text-right font-semibold">
+                              {gi.remaining_qty}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -675,152 +611,18 @@ export default function PurchaseOrder() {
         />
       )}
 
-      {/* Warehouse Manager Receiving (GRN) Modal */}
+      {/* Warehouse Receiving (GRN) Modal */}
       {receivingPo && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001d13]/60 p-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setReceivingPo(null);
+        <GRNForm
+          purchaseOrders={purchaseOrders}
+          initialPo={receivingPo}
+          onClose={() => setReceivingPo(null)}
+          onRecorded={(message) => {
+            setNotice(message);
+            loadPurchaseOrders();
+            loadGrns();
           }}
-        >
-          <div className="w-full max-w-4xl rounded-2xl border border-[#d5eadf] bg-white shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="flex items-center justify-between border-b border-[#bce3d0] bg-[#eef7f2] px-6 py-4">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[#006241]">
-                  WAREHOUSE RECEIVING OPERATION (GRN)
-                </span>
-                <h2 className="text-xl font-extrabold text-[#10251d]">
-                  Record Delivered Quantities — {receivingPo.po_number}
-                </h2>
-                <p className="text-xs text-gray-600">
-                  Supplier: <b>{receivingPo.supplier_name}</b> • Recording Officer:{' '}
-                  <b>{user?.fullName}</b> ({user?.role})
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReceivingPo(null)}
-                className="rounded-lg p-1.5 text-gray-500 hover:bg-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleRecordReceiving} className="p-6 overflow-y-auto space-y-5">
-              <div className="overflow-x-auto rounded-xl border border-gray-200">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-[#eef7f2] text-[#0d5236] font-bold uppercase">
-                      <th className="px-3 py-3">Product</th>
-                      <th className="px-3 py-3 text-right">Ordered</th>
-                      <th className="px-3 py-3 text-right">Prev. Received</th>
-                      <th className="px-3 py-3 text-right">Remaining</th>
-                      <th className="px-3 py-3 w-32">Actual Delivered *</th>
-                      <th className="px-3 py-3 w-28">Rejected / Damaged</th>
-                      <th className="px-3 py-3 w-36">Batch / Lot #</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {receiveLines.map((line, idx) => (
-                      <tr key={line.po_item_id}>
-                        <td className="px-3 py-3 font-bold text-[#10251d]">
-                          {line.sku_code ? `[${line.sku_code}] ` : ''}
-                          {line.product_name}
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold">{line.ordered_qty}</td>
-                        <td className="px-3 py-3 text-right text-gray-500">
-                          {line.already_received_qty}
-                        </td>
-                        <td className="px-3 py-3 text-right font-bold text-amber-700">
-                          {line.remaining_qty}
-                        </td>
-                        <td className="px-3 py-3">
-                          <input
-                            type="number"
-                            min={0}
-                            max={line.remaining_qty}
-                            disabled={line.remaining_qty === 0}
-                            className="w-full rounded-lg border border-emerald-300 bg-[#f7fcfa] px-2.5 py-1.5 text-sm font-bold text-[#006241] outline-none"
-                            value={line.actual_received_qty}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setReceiveLines((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx ? { ...r, actual_received_qty: val } : r
-                                )
-                              );
-                            }}
-                          />
-                        </td>
-                        <td className="px-3 py-3">
-                          <input
-                            type="number"
-                            min={0}
-                            max={line.actual_received_qty}
-                            disabled={line.remaining_qty === 0}
-                            className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm outline-none"
-                            value={line.rejected_qty}
-                            onChange={(e) => {
-                              const val = Number(e.target.value);
-                              setReceiveLines((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, rejected_qty: val } : r))
-                              );
-                            }}
-                          />
-                        </td>
-                        <td className="px-3 py-3">
-                          <input
-                            type="text"
-                            placeholder="LOT-2026-01"
-                            disabled={line.remaining_qty === 0}
-                            className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-xs outline-none"
-                            value={line.batch_number}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setReceiveLines((prev) =>
-                                prev.map((r, i) => (i === idx ? { ...r, batch_number: val } : r))
-                              );
-                            }}
-                          />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold uppercase text-[#0d5236] mb-1">
-                  Delivery Note / Lorry Number / Inspection Remarks
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g., Lorry WP-LB-4421, seal verified by Warehouse Manager"
-                  className="w-full rounded-lg border border-gray-300 bg-[#f8faf9] px-3 py-2 text-sm outline-none focus:border-[#006241]"
-                  value={receiveNotes}
-                  onChange={(e) => setReceiveNotes(e.target.value)}
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setReceivingPo(null)}
-                  className="rounded-xl border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={receivingSubmitting}
-                  className="rounded-xl bg-[#006241] px-6 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#004e34] disabled:opacity-50"
-                >
-                  {receivingSubmitting ? 'Recording GRN...' : 'Confirm & Record Goods Received'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        />
       )}
     </div>
   );

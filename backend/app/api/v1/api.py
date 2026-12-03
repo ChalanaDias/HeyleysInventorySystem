@@ -1,33 +1,41 @@
 # HAYLEYS CONSUMER - STOCKPULSE IMS
-# Main API v1 Router combining all feature route modules.
+# Main API v1 router.
 
 from fastapi import APIRouter
 
-# Import endpoint routers from v1 endpoints package.
-# Keep `procurement` only if backend/app/api/v1/endpoints/procurement.py exists;
-# otherwise remove it to avoid an ImportError on startup.
 from HeyleysInventorySystem.backend.app.api.v1.endpoints import (
     auth,
     procurement,
     inventory,
     sales,
+    returns,
+    dashboard,
+    settings,
     forecast,
 )
 
-# Create the top-level v1 router instance
 api_router = APIRouter()
 
-# 1. Register Authentication and Role-Based Access Control (RBAC) routes
+# Authentication and RBAC
 api_router.include_router(auth.router)
 
-# 2. Register Procurement and Warehouse Receiving (GRN) routes
+# Procurement and warehouse receiving
 api_router.include_router(procurement.router)
 
-# 3. Register Inventory Management routes
+# Inventory management
 api_router.include_router(inventory.router)
 
-# 4. Register Sales Order routes
+# POS Sales Orders & Customers
 api_router.include_router(sales.router)
 
-# 5. Register AI Demand Forecasting routes
+# Customer Returns & RMA Management
+api_router.include_router(returns.router)
+
+# Executive Dashboard KPIs & Alerts
+api_router.include_router(dashboard.router)
+
+# Facility & System Settings
+api_router.include_router(settings.router)
+
+# AI Demand Forecasting
 api_router.include_router(forecast.router)

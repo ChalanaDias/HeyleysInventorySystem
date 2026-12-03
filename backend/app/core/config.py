@@ -1,49 +1,47 @@
+
 # HAYLEYS CONSUMER - STOCKPULSE IMS
-# Central application configuration and environment variable loader.
+# Central application configuration.
 
 import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Resolve backend directory and load backend/.env first, then fallback to default .env
+# Load backend/.env
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 load_dotenv(BACKEND_DIR / ".env")
-load_dotenv()
 
 
 class Settings:
-    """Application-wide settings loaded from environment variables."""
 
-    PROJECT_NAME: str = "Hayleys Consumer Inventory Management System"
-    VERSION: str = "1.0.0"
-    API_V1_STR: str = "/api/v1"
+    PROJECT_NAME = "Hayleys Consumer Inventory Management System"
+    VERSION = "1.0.0"
 
-    # Database connection string (e.g., PostgreSQL / Supabase or MySQL)
-    DATABASE_URL: str = os.getenv("DATABASE_URL", "")
+    API_V1_STR = "/api/v1"
 
-    # JWT signing key — supports either JWT_SECRET_KEY or legacy SECRET_KEY
-    JWT_SECRET_KEY: str = (
+    DATABASE_URL = os.getenv("DATABASE_URL", "")
+
+    # Support the existing environment variable names
+    # while allowing the newer JWT-prefixed names.
+    JWT_SECRET_KEY = (
         os.getenv("JWT_SECRET_KEY")
-        or os.getenv("SECRET_KEY", "")
+        or os.getenv("SECRET_KEY")
     )
 
-    # JWT hashing algorithm — defaults to HS256 if not specified
-    JWT_ALGORITHM: str = (
+    JWT_ALGORITHM = (
         os.getenv("JWT_ALGORITHM")
         or os.getenv("ALGORITHM", "HS256")
     )
 
-    # Token lifetime in minutes (default: 480 minutes = 8 hours)
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
-        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "480")
+    ACCESS_TOKEN_EXPIRE_MINUTES = int(
+        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
     )
 
 
-# Instantiate settings once for reuse across the backend
 settings = Settings()
 
-# Fail fast at startup if no signing key is configured
+# Never silently use a default JWT signing key.
 if not settings.JWT_SECRET_KEY:
     raise ValueError(
-        "JWT_SECRET_KEY or SECRET_KEY must be configured in the backend .env file."
+        "JWT_SECRET_KEY or SECRET_KEY must be configured "
+        "in the backend .env file."
     )

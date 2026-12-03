@@ -5,8 +5,8 @@ export const AUTH_SESSION_KEY = 'hayleys_ims_authenticated';
 
 // Persist token, user object, and session flag in localStorage
 export function setAuthenticatedSession(token, user) {
-  if (token) localStorage.setItem('access_token', token);
-  if (user) localStorage.setItem('hayleys_user', JSON.stringify(user));
+  localStorage.setItem('access_token', token);
+  localStorage.setItem('hayleys_user', JSON.stringify(user));
   localStorage.setItem(AUTH_SESSION_KEY, 'true');
 }
 
@@ -20,5 +20,4 @@ export function clearAuthentication() {
   localStorage.removeItem(AUTH_SESSION_KEY);
   localStorage.removeItem('access_token');
   localStorage.removeItem('hayleys_user');
-  sessionStorage.clear();
 }

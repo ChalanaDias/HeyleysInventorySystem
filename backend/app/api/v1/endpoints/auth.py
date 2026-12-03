@@ -1,8 +1,14 @@
 # HAYLEYS CONSUMER - INVENTORY MANAGEMENT SYSTEM
 # File: backend/app/api/v1/endpoints/auth.py
-# Purpose: Authentication, User Management CRUD, Activation/Deactivation, and RBAC endpoints.
+# Purpose: Authentication, Self-Registration, Password Reset, User/Role RBAC, Audit Logs, and Notifications.
 
-from fastapi import APIRouter, Depends, HTTPException, status
+import csv
+import hashlib
+import io
+import secrets
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from HeyleysInventorySystem.backend.app.db.database import get_db
@@ -12,9 +18,19 @@ from HeyleysInventorySystem.backend.app.models.security import (
     Permission,
     RolePermission,
     AuditLog,
+    Notification,
+    PasswordResetToken,
 )
+from HeyleysInventorySystem.backend.app.models.inventory import (
+    InventoryBalance,
+    ReorderAlert,
+)
+from HeyleysInventorySystem.backend.app.models.product import Product
 from HeyleysInventorySystem.backend.app.schemas.security import (
     LoginRequest,
+    RegisterRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     TokenResponse,
     UserProfileResponse,
     UserCreate,
@@ -23,9 +39,11 @@ from HeyleysInventorySystem.backend.app.schemas.security import (
     UserResponse,
     RoleCreate,
     RoleResponse,
-    PermissionCreate,
     PermissionResponse,
     RolePermissionAssignRequest,
+    AuditLogResponse,
+    NotificationItemResponse,
+    NotificationsListResponse,
 )
 from HeyleysInventorySystem.backend.app.core.security import (
     get_password_hash,
@@ -39,7 +57,6 @@ from HeyleysInventorySystem.backend.app.core.security import (
 router = APIRouter()
 
 
-# Helper function to record security audit trail logs
 def log_audit_action(
     db: Session,
     user_id: int | None,
@@ -47,17 +64,31 @@ def log_audit_action(
     entity_name: str,
     entity_id: int | None = None,
 ):
-    audit_entry = AuditLog(
-        user_id=user_id,
-        action=action,
-        entity_name=entity_name,
-        entity_id=entity_id,
+    db.add(
+        AuditLog(
+            user_id=user_id,
+            action=action,
+            entity_name=entity_name,
+            entity_id=entity_id,
+        )
     )
-    db.add(audit_entry)
+
+
+def _get_role_permissions(db: Session, role_id: int) -> list[str]:
+    perms = (
+        db.query(Permission.permission_key)
+        .join(
+            RolePermission,
+            RolePermission.permission_id == Permission.permission_id,
+        )
+        .filter(RolePermission.role_id == role_id)
+        .all()
+    )
+    return [p[0] for p in perms]
 
 
 # ---------------------------------------------------------
-# 1. AUTHENTICATION & LOGIN ENDPOINTS (Task 4)
+# 1. AUTHENTICATION, REGISTRATION & PASSWORD RESET
 # ---------------------------------------------------------
 
 @router.post("/auth/login", response_model=TokenResponse, tags=["Authentication"])
@@ -84,19 +115,8 @@ def login_user(credentials: LoginRequest, db: Session = Depends(get_db)):
             detail="Your assigned security role is currently inactive.",
         )
 
-    # Fetch permissions for the user's role
-    perms = (
-        db.query(Permission.permission_key)
-        .join(
-            RolePermission,
-            RolePermission.permission_id == Permission.permission_id,
-        )
-        .filter(RolePermission.role_id == role.role_id)
-        .all()
-    )
-    permission_list = [p[0] for p in perms]
+    permission_list = _get_role_permissions(db, role.role_id)
 
-    # Generate JWT token
     access_token = create_access_token(
         data={"sub": str(user.user_id), "email": user.email, "role": role.role_name}
     )
@@ -119,6 +139,116 @@ def login_user(credentials: LoginRequest, db: Session = Depends(get_db)):
     )
 
 
+@router.post(
+    "/auth/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Authentication"],
+)
+def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
+    """Self-service registration for operational roles (System Admin cannot be self-assigned)."""
+    clean_email = payload.email.strip().lower()
+    if db.query(User).filter(User.email == clean_email).first():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="An account with this corporate email already exists.",
+        )
+
+    requested_role = (payload.role_name or "Inventory Controller").strip()
+    if requested_role.lower() == "system admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="System Admin accounts must be provisioned by an existing administrator.",
+        )
+
+    role = (
+        db.query(Role)
+        .filter(Role.role_name.ilike(requested_role), Role.is_active.is_(True))
+        .first()
+    )
+    if not role:
+        role = (
+            db.query(Role)
+            .filter(Role.role_name != "System Admin", Role.is_active.is_(True))
+            .order_by(Role.role_id)
+            .first()
+        )
+    if not role:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No active operational security roles are configured.",
+        )
+
+    new_user = User(
+        role_id=role.role_id,
+        full_name=payload.full_name.strip(),
+        email=clean_email,
+        password_hash=get_password_hash(payload.password),
+        phone=payload.phone.strip() if payload.phone else None,
+        is_active=True,
+    )
+    db.add(new_user)
+    db.flush()
+
+    db.add(
+        Notification(
+            user_id=new_user.user_id,
+            title="Welcome to Hayleys StockPulse IMS",
+            message=f"Your {role.role_name} workspace is active and synchronized with PostgreSQL.",
+            is_read=False,
+        )
+    )
+    log_audit_action(db, new_user.user_id, "USER_SELF_REGISTERED", "users", new_user.user_id)
+    db.commit()
+    db.refresh(new_user)
+
+    permission_list = _get_role_permissions(db, role.role_id)
+    access_token = create_access_token(
+        data={"sub": str(new_user.user_id), "email": new_user.email, "role": role.role_name}
+    )
+
+    return TokenResponse(
+        access_token=access_token,
+        user=UserProfileResponse(
+            user_id=new_user.user_id,
+            full_name=new_user.full_name,
+            email=new_user.email,
+            phone=new_user.phone,
+            is_active=new_user.is_active,
+            role_id=role.role_id,
+            role_name=role.role_name,
+            permissions=permission_list,
+        ),
+    )
+
+
+@router.post(
+    "/auth/forgot-password",
+    response_model=ForgotPasswordResponse,
+    tags=["Authentication"],
+)
+def request_password_reset(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Generate a hashed password reset token record and log the request in AuditLog."""
+    user = db.query(User).filter(User.email == payload.email.strip().lower()).first()
+    if user and user.is_active:
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        db.add(
+            PasswordResetToken(
+                user_id=user.user_id,
+                token_hash=token_hash,
+                expires_at=datetime.now(timezone.utc) + timedelta(minutes=30),
+            )
+        )
+        log_audit_action(db, user.user_id, "PASSWORD_RESET_REQUESTED", "users", user.user_id)
+        db.commit()
+
+    return ForgotPasswordResponse(
+        message="If an active account exists for this email, a reset request has been logged for IT Admin verification.",
+        expires_in_minutes=30,
+    )
+
+
 @router.get("/auth/me", response_model=UserProfileResponse, tags=["Authentication"])
 def get_logged_in_user_profile(current_user: dict = Depends(get_current_user)):
     """Return currently authenticated user profile, role, and permissions."""
@@ -126,7 +256,7 @@ def get_logged_in_user_profile(current_user: dict = Depends(get_current_user)):
 
 
 # ---------------------------------------------------------
-# 2. USER MANAGEMENT CRUD ENDPOINTS (Task 5)
+# 2. USER MANAGEMENT CRUD ENDPOINTS
 # ---------------------------------------------------------
 
 @router.get("/users", response_model=list[UserResponse], tags=["User Management"])
@@ -134,7 +264,7 @@ def list_users(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("user:view")),
 ):
-    """List all system users with their role names (Requires 'user:view' or System Admin)."""
+    """List all system users with their role names."""
     users = db.query(User, Role.role_name).join(Role, User.role_id == Role.role_id).all()
     return [
         UserResponse(
@@ -161,7 +291,7 @@ def create_user(
     db: Session = Depends(get_db),
     current_user: dict = Depends(require_permission("user:manage")),
 ):
-    """Create a new user account with a hashed password (Admin / 'user:manage' only)."""
+    """Create a new user account with a hashed password."""
     existing = db.query(User).filter(User.email == payload.email.lower()).first()
     if existing:
         raise HTTPException(
@@ -187,9 +317,7 @@ def create_user(
     db.add(new_user)
     db.flush()
 
-    log_audit_action(
-        db, current_user["user_id"], "USER_CREATED", "users", new_user.user_id
-    )
+    log_audit_action(db, current_user["user_id"], "USER_CREATED", "users", new_user.user_id)
     db.commit()
     db.refresh(new_user)
 
@@ -241,9 +369,7 @@ def update_user(
     if payload.password is not None:
         user.password_hash = get_password_hash(payload.password)
 
-    log_audit_action(
-        db, current_user["user_id"], "USER_UPDATED", "users", user.user_id
-    )
+    log_audit_action(db, current_user["user_id"], "USER_UPDATED", "users", user.user_id)
     db.commit()
     db.refresh(user)
 
@@ -300,7 +426,7 @@ def toggle_user_activation(
 
 
 # ---------------------------------------------------------
-# 3. ROLES & PERMISSIONS MANAGEMENT ENDPOINTS (Task 5)
+# 3. ROLES & PERMISSIONS MANAGEMENT ENDPOINTS
 # ---------------------------------------------------------
 
 @router.get("/roles", response_model=list[RoleResponse], tags=["RBAC & Roles"])
@@ -312,15 +438,6 @@ def list_roles(
     roles = db.query(Role).order_by(Role.role_id).all()
     results = []
     for r in roles:
-        perms = (
-            db.query(Permission.permission_key)
-            .join(
-                RolePermission,
-                RolePermission.permission_id == Permission.permission_id,
-            )
-            .filter(RolePermission.role_id == r.role_id)
-            .all()
-        )
         results.append(
             RoleResponse(
                 role_id=r.role_id,
@@ -328,7 +445,7 @@ def list_roles(
                 description=r.description,
                 is_active=r.is_active,
                 created_at=r.created_at,
-                permissions=[p[0] for p in perms],
+                permissions=_get_role_permissions(db, r.role_id),
             )
         )
     return results
@@ -357,9 +474,7 @@ def create_role(
     )
     db.add(new_role)
     db.flush()
-    log_audit_action(
-        db, current_user["user_id"], "ROLE_CREATED", "roles", new_role.role_id
-    )
+    log_audit_action(db, current_user["user_id"], "ROLE_CREATED", "roles", new_role.role_id)
     db.commit()
     db.refresh(new_role)
 
@@ -389,7 +504,6 @@ def assign_permissions_to_role(
     if not role:
         raise HTTPException(status_code=404, detail="Role not found.")
 
-    # Clear existing role permissions and assign the new set
     db.query(RolePermission).filter(RolePermission.role_id == role_id).delete()
 
     assigned_keys = []
@@ -399,9 +513,7 @@ def assign_permissions_to_role(
             db.add(RolePermission(role_id=role_id, permission_id=perm.permission_id))
             assigned_keys.append(key)
 
-    log_audit_action(
-        db, current_user["user_id"], "ROLE_PERMISSIONS_UPDATED", "roles", role_id
-    )
+    log_audit_action(db, current_user["user_id"], "ROLE_PERMISSIONS_UPDATED", "roles", role_id)
     db.commit()
     db.refresh(role)
 
@@ -426,3 +538,192 @@ def list_permissions(
 ):
     """List all available granular permission keys in the system."""
     return db.query(Permission).order_by(Permission.permission_id).all()
+
+
+# ---------------------------------------------------------
+# 4. SECURITY AUDIT LOGS & EXPORT
+# ---------------------------------------------------------
+
+@router.get(
+    "/audit-logs",
+    response_model=list[AuditLogResponse],
+    tags=["Audit & Compliance"],
+)
+def list_audit_logs(
+    limit: int = Query(default=100, ge=1, le=500),
+    entity_name: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("audit:view")),
+):
+    """Retrieve security and operational audit trail entries."""
+    query = db.query(AuditLog, User).outerjoin(User, AuditLog.user_id == User.user_id)
+    if entity_name and entity_name.strip():
+        query = query.filter(AuditLog.entity_name == entity_name.strip())
+    rows = query.order_by(AuditLog.audit_id.desc()).limit(limit).all()
+
+    return [
+        AuditLogResponse(
+            audit_id=log.audit_id,
+            user_id=log.user_id,
+            user_name=usr.full_name if usr else "System",
+            user_email=usr.email if usr else None,
+            action=log.action,
+            entity_name=log.entity_name,
+            entity_id=log.entity_id,
+            created_at=log.created_at,
+        )
+        for log, usr in rows
+    ]
+
+
+@router.get("/audit-logs/export", tags=["Audit & Compliance"])
+def export_audit_logs_csv(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(require_permission("audit:view")),
+):
+    """Export audit logs as CSV for compliance review."""
+    rows = (
+        db.query(AuditLog, User)
+        .outerjoin(User, AuditLog.user_id == User.user_id)
+        .order_by(AuditLog.audit_id.desc())
+        .limit(500)
+        .all()
+    )
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Audit ID", "Timestamp", "User", "Email", "Action", "Entity", "Entity ID"])
+    for log, usr in rows:
+        writer.writerow([
+            log.audit_id,
+            str(log.created_at),
+            usr.full_name if usr else "System",
+            usr.email if usr else "",
+            log.action,
+            log.entity_name,
+            log.entity_id or "",
+        ])
+
+    output.seek(0)
+    filename = f"Hayleys_Security_Audit_{datetime.now().strftime('%Y%m%d')}.csv"
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ---------------------------------------------------------
+# 5. LIVE NOTIFICATIONS & REORDER ALERTS FEED
+# ---------------------------------------------------------
+
+@router.get(
+    "/notifications",
+    response_model=NotificationsListResponse,
+    tags=["Notifications"],
+)
+def list_notifications(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Return user notifications combined with live open stock reorder alerts."""
+    items: list[NotificationItemResponse] = []
+
+    perms = set(current_user.get("permissions", []))
+    can_see_alerts = (
+        current_user["role_name"] == "System Admin"
+        or "inventory:view" in perms
+        or "dashboard:view" in perms
+    )
+    if can_see_alerts:
+        alert_rows = (
+            db.query(ReorderAlert, InventoryBalance, Product)
+            .join(InventoryBalance, ReorderAlert.balance_id == InventoryBalance.balance_id)
+            .join(Product, InventoryBalance.product_id == Product.product_id)
+            .filter(ReorderAlert.alert_status == "OPEN", Product.is_active.is_(True))
+            .order_by(ReorderAlert.alert_id.desc())
+            .limit(10)
+            .all()
+        )
+        for alert, bal, prod in alert_rows:
+            qty = float(bal.quantity_on_hand or 0)
+            reorder = float(bal.reorder_level or 0)
+            severity = "Out of Stock" if qty <= 0 else "Low Stock Alert"
+            items.append(
+                NotificationItemResponse(
+                    notification_id=-int(alert.alert_id),
+                    title=f"{severity}: {prod.sku}",
+                    message=f"{prod.product_name} has {qty:g} left (reorder level: {reorder:g}).",
+                    is_read=False,
+                    category="alert",
+                    link="/inventory",
+                    created_at=alert.created_at,
+                )
+            )
+
+    db_notifs = (
+        db.query(Notification)
+        .filter(Notification.user_id == current_user["user_id"])
+        .order_by(Notification.notification_id.desc())
+        .limit(15)
+        .all()
+    )
+    for n in db_notifs:
+        items.append(
+            NotificationItemResponse(
+                notification_id=int(n.notification_id),
+                title=n.title,
+                message=n.message,
+                is_read=n.is_read,
+                category="system",
+                link="/dashboard",
+                created_at=n.created_at,
+            )
+        )
+
+    unread_count = sum(1 for i in items if not i.is_read)
+    return NotificationsListResponse(unread_count=unread_count, items=items)
+
+
+@router.patch("/notifications/read-all", tags=["Notifications"])
+def mark_all_notifications_read(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Mark all personal notifications for the current user as read."""
+    db.query(Notification).filter(
+        Notification.user_id == current_user["user_id"],
+        Notification.is_read.is_(False),
+    ).update({"is_read": True})
+    db.commit()
+    return {"status": "success"}
+
+
+@router.patch("/notifications/{notification_id}/read", tags=["Notifications"])
+def mark_notification_read(
+    notification_id: int,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Mark a single notification as read (negative IDs represent live reorder alerts)."""
+    if notification_id < 0:
+        alert_id = abs(notification_id)
+        alert = db.query(ReorderAlert).filter(ReorderAlert.alert_id == alert_id).first()
+        if alert and alert.alert_status == "OPEN":
+            alert.alert_status = "ACKNOWLEDGED"
+            db.commit()
+        return {"status": "acknowledged"}
+
+    notif = (
+        db.query(Notification)
+        .filter(
+            Notification.notification_id == notification_id,
+            Notification.user_id == current_user["user_id"],
+        )
+        .first()
+    )
+    if not notif:
+        raise HTTPException(status_code=404, detail="Notification not found.")
+    notif.is_read = True
+    db.commit()
+    return {"status": "read"}
