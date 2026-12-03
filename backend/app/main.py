@@ -1,48 +1,242 @@
-"""FastAPI application for the Hayleys Consumer Inventory Management System."""
+# HAYLEYS CONSUMER - INVENTORY MANAGEMENT SYSTEM
+# File: backend/app/main.py
 
 import os
-import re
-from datetime import datetime, timedelta, timezone
+import sys
+from pathlib import Path
 
-import bcrypt
-import jwt
-from fastapi import Depends, FastAPI, HTTPException, status
+# Allow running uvicorn from either parent directory or backend/ directory
+ROOT_DIR = Path(__file__).resolve().parents[3]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from fastapi import FastAPI, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from sqlalchemy import text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy import text
 
+<<<<<<< HEAD
 from HeyleysInventorySystem.backend.app.api.v1.api import api_router
 from HeyleysInventorySystem.backend.app.db.database import engine, get_db
+=======
+from HeyleysInventorySystem.backend.app.db.database import get_db, engine, SessionLocal
+>>>>>>> main
 from HeyleysInventorySystem.backend.app.models.base import Base
-from HeyleysInventorySystem.backend.app.models.security import Role, User
-import HeyleysInventorySystem.backend.app.models  # Register all ORM models on Base.metadata before table creation.
+import HeyleysInventorySystem.backend.app.models as models
+from HeyleysInventorySystem.backend.app.models.security import (
+    Role,
+    Permission,
+    RolePermission,
+    User,
+)
+from HeyleysInventorySystem.backend.app.core.security import get_password_hash
+from HeyleysInventorySystem.backend.app.api.v1.api import api_router
 
 
-#Create missing tables on startup; log an error if the database is unreachable.
+def seed_initial_rbac_data():
+    """Seed all 28 granular system permissions, default roles, and System Admin user."""
+    db = SessionLocal()
+    try:
+        # Complete list of granular manual permissions across all modules and functions
+        default_permissions = [
+            # 1. Dashboard
+            ("dashboard:view", "View main executive dashboard and KPI analytics"),
+            # 2. Inventory & SKU Catalog
+            ("inventory:view", "View inventory catalog and stock levels"),
+            ("inventory:create", "Add new SKUs to the catalog"),
+            ("inventory:edit", "Edit existing SKU details and pricing"),
+            ("inventory:adjust", "Batch adjust stock quantities"),
+            ("inventory:export", "Export inventory registry reports"),
+            # 3. Purchase Orders (PO)
+            ("po:view", "View purchase orders"),
+            ("po:create", "Create and edit purchase orders"),
+            ("po:approve", "Approve or reject purchase orders"),
+            ("po:export", "Export purchase order reports"),
+            # 4. Goods Received Notes (GRN)
+            ("grn:view", "View goods received notes (GRN)"),
+            ("grn:receive", "Record and verify inbound GRN stock"),
+            # 5. Sales Orders & POS Dispatch
+            ("sales_order:view", "View sales orders and POS dispatches"),
+            ("sales_order:create", "Create POS and sales orders"),
+            ("sales_order:approve", "Approve sales orders"),
+            # 6. Returns & RMA
+            ("returns:view", "View customer returns and RMA queue"),
+            ("returns:create", "Create new RMA return tickets"),
+            ("returns:manage", "Approve, quarantine, or restock returns"),
+            # 7. AI Demand Forecasting
+            ("forecast:view", "View AI demand forecasting and trends"),
+            ("forecast:run", "Run and configure AI forecast models"),
+            # 8. Suppliers
+            ("suppliers:view", "View suppliers directory"),
+            ("suppliers:manage", "Create and edit supplier profiles"),
+            # 9. Users, Roles & Audit
+            ("user:view", "View users and security roles page"),
+            ("user:manage", "Create, edit, and activate/deactivate users"),
+            ("role:manage", "Create custom roles and modify role permissions"),
+            ("audit:view", "View and export security audit logs"),
+            # 10. System Settings
+            ("settings:view", "View system and warehouse hub settings"),
+            ("settings:manage", "Modify active hub and system configurations"),
+        ]
+
+        perm_map = {}
+        for key, desc in default_permissions:
+            perm = db.query(Permission).filter(Permission.permission_key == key).first()
+            if not perm:
+                perm = Permission(permission_key=key, description=desc)
+                db.add(perm)
+                db.flush()
+            perm_map[key] = perm.permission_id
+
+        default_roles = {
+            "System Admin": (
+                "Unrestricted full system access",
+                list(perm_map.keys()),
+            ),
+            "Warehouse Manager": (
+                "Full inventory, dispatch, GRN, and order approval access",
+                [
+                    "dashboard:view",
+                    "inventory:view",
+                    "inventory:create",
+                    "inventory:edit",
+                    "inventory:adjust",
+                    "inventory:export",
+                    "po:view",
+                    "po:approve",
+                    "grn:view",
+                    "grn:receive",
+                    "sales_order:view",
+                    "sales_order:approve",
+                    "returns:view",
+                    "returns:manage",
+                ],
+            ),
+            "Inventory Controller": (
+                "Inventory adjustments, transfers, and GRN verification",
+                [
+                    "dashboard:view",
+                    "inventory:view",
+                    "inventory:adjust",
+                    "grn:view",
+                    "grn:receive",
+                ],
+            ),
+            "Procurement Specialist": (
+                "Purchase order creation and supplier management",
+                [
+                    "dashboard:view",
+                    "inventory:view",
+                    "po:view",
+                    "po:create",
+                    "po:export",
+                    "suppliers:view",
+                    "suppliers:manage",
+                ],
+            ),
+            "QA Auditor": (
+                "Quality inspection, returns review, and audit log viewing",
+                [
+                    "inventory:view",
+                    "returns:view",
+                    "returns:manage",
+                    "audit:view",
+                ],
+            ),
+            "Logistics Dispatcher": (
+                "POS order entry, fulfilment, and dispatch operations",
+                [
+                    "inventory:view",
+                    "sales_order:view",
+                    "sales_order:create",
+                ],
+            ),
+        }
+
+        admin_role_id = None
+        for role_name, (desc, perm_keys) in default_roles.items():
+            role = db.query(Role).filter(Role.role_name == role_name).first()
+            if not role:
+                role = Role(role_name=role_name, description=desc, is_active=True)
+                db.add(role)
+                db.flush()
+                for pk in perm_keys:
+                    if pk in perm_map:
+                        db.add(
+                            RolePermission(
+                                role_id=role.role_id, permission_id=perm_map[pk]
+                            )
+                        )
+            elif role_name == "System Admin":
+                # Ensure System Admin always has all newly added permissions
+                existing_pids = {
+                    rp.permission_id
+                    for rp in db.query(RolePermission)
+                    .filter(RolePermission.role_id == role.role_id)
+                    .all()
+                }
+                for pid in perm_map.values():
+                    if pid not in existing_pids:
+                        db.add(RolePermission(role_id=role.role_id, permission_id=pid))
+
+            if role_name == "System Admin":
+                admin_role_id = role.role_id
+
+        admin_email = "admin@hayleys.com"
+        admin_user = db.query(User).filter(User.email == admin_email).first()
+        if not admin_user and admin_role_id:
+            db.add(
+                User(
+                    role_id=admin_role_id,
+                    full_name="Stephanie Fernando",
+                    email=admin_email,
+                    password_hash=get_password_hash("Admin@123"),
+                    phone="+94112627000",
+                    is_active=True,
+                )
+            )
+
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        print(f"RBAC seeding skipped or failed: {exc}")
+    finally:
+        db.close()
+
+
 try:
     Base.metadata.create_all(bind=engine)
     print("Database tables checked successfully.")
+    seed_initial_rbac_data()
 except Exception as error:
     print("Database table creation failed.")
     print(f"Error: {error}")
 
 
-#Initialize the FastAPI application instance.
 app = FastAPI(
     title="Hayleys Consumer Inventory Management System",
     description="Backend API for the Hayleys Consumer Inventory Management System",
     version="1.0.0",
 )
 
-#Allow requests from the local Vite frontend dev server.
+# Allowed frontend origins for local development and Vercel production deployment
+allowed_origins = [
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:5173",
+    "https://heyleysinventorysystem-frontend.vercel.app",
+]
+
+# Optionally include a custom production frontend URL from environment variables
+frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
+if frontend_url and frontend_url not in allowed_origins:
+    allowed_origins.append(frontend_url)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=allowed_origins,
+    # Automatically allow all Vercel production and preview deployment URLs
+    allow_origin_regex=r"^https://.*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -50,214 +244,29 @@ app.add_middleware(
 
 app.include_router(api_router, prefix="/api/v1")
 
-#  Request / Response Schemas 
 
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
-class RegisterRequest(BaseModel):
-    full_name: str
-    email: str
-    password: str
-    confirm_password: str
-    role_name: str
-
-
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    user_id: int
-    full_name: str
-    email: str
-    role: str
-
-
-#  Validation Helpers 
-
-def validate_password_strength(password: str) -> str | None:
-    """Require a minimum length and a mix of character types."""
-    if len(password) < 8:
-        return "Password must contain at least 8 characters."
-    if not re.search(r"[a-z]", password):
-        return "Password must contain at least one lowercase letter."
-    if not re.search(r"[A-Z]", password):
-        return "Password must contain at least one uppercase letter."
-    if not re.search(r"[0-9]", password):
-        return "Password must contain at least one number."
-    # Match any non-alphanumeric, non-whitespace character as a symbol.
-    if not re.search(r"[^A-Za-z0-9\s]", password):
-        return "Password must contain at least one symbol."
-    # bcrypt truncates or rejects inputs longer than 72 UTF-8 bytes.
-    if len(password.encode("utf-8")) > 72:
-        return "Password must be no more than 72 bytes."
-    return None
-
-
-#  Authentication Endpoints 
-
-@app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
-def register_account(request: RegisterRequest, db: Session = Depends(get_db)):
-    """Register a new user account in an inactive state pending admin approval."""
-    #Validate password complexity before checking passwords or database state.
-    password_error = validate_password_strength(request.password)
-    if password_error:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=password_error,
-        )
-
-    #Ensure both password fields match.
-    if request.password != request.confirm_password:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Passwords do not match.",
-        )
-
-    #Normalize email casing/whitespace to prevent duplicate accounts.
-    normalized_email = request.email.strip().lower()
-    if db.query(User).filter(User.email == normalized_email).first():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account already exists with this email.",
-        )
-
-    #Confirm the requested role exists in the roles table.
-    role = db.query(Role).filter(Role.role_name == request.role_name).first()
-    if not role:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="The selected role is invalid.",
-        )
-
-    #Store a one-way password hash, never the original password.
-    password_hash = bcrypt.hashpw(
-        request.password.encode("utf-8"),
-        bcrypt.gensalt(),
-    ).decode("utf-8")
-
-    #New accounts stay inactive until an administrator approves them.
-    user = User(
-        role_id=role.role_id,
-        full_name=request.full_name.strip(),
-        email=normalized_email,
-        password_hash=password_hash,
-        is_active=False,
-    )
-    db.add(user)
-
-    try:
-        db.commit()
-    except IntegrityError:
-        # Roll back if a concurrent request inserted the same email first.
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account already exists with this email.",
-        )
-
-    db.refresh(user)
-    return {
-        "message": (
-            "Registration submitted. An administrator must activate "
-            "your account before you can sign in."
-        ),
-        "user_id": user.user_id,
-        "email": user.email,
-    }
-
-
-@app.post("/api/auth/login", response_model=LoginResponse)
-def login(credentials: LoginRequest, db: Session = Depends(get_db)):
-    """Authenticate an active user and issue a signed JWT access token."""
-    normalized_email = credentials.email.strip().lower()
-    user = db.query(User).filter(User.email == normalized_email).first()
-
-    #Reject unknown users and accounts that have not been activated yet.
-    if not user or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
-
-    #bcrypt verifies the submitted password against the stored hash.
-    #It does not decrypt the stored hash.
-    try:
-        password_matches = bcrypt.checkpw(
-            credentials.password.encode("utf-8"),
-            user.password_hash.encode("utf-8"),
-        )
-    except (ValueError, AttributeError):
-        password_matches = False
-
-    if not password_matches:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password.",
-        )
-
-    #Read JWT signing configuration from environment variables.
-    secret_key = os.getenv("SECRET_KEY")
-    if not secret_key:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Server authentication configuration is missing.",
-        )
-
-    try:
-        expire_minutes = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Server token expiration configuration is invalid.",
-        )
-
-    #Look up the user's role name to include in the login response.
-    role = db.query(Role).filter(Role.role_id == user.role_id).first()
-
-    #Build and sign the JWT access token with subject, email, and expiration.
-    token = jwt.encode(
-        {
-            "sub": str(user.user_id),
-            "email": user.email,
-            "exp": datetime.now(timezone.utc)
-            + timedelta(minutes=expire_minutes),
-        },
-        secret_key,
-        algorithm=os.getenv("ALGORITHM", "HS256"),
-    )
-
-    return LoginResponse(
-        access_token=token,
-        user_id=user.user_id,
-        full_name=user.full_name,
-        email=user.email,
-        role=role.role_name if role else "User",
-    )
-
-
-#General & Health Endpoints 
-
-@app.get("/")
+@app.get("/", tags=["Health Check"])
 def root():
-    """Return a basic status message confirming the API is running."""
     return {
         "message": "Hayleys Consumer Inventory Management System API is running",
         "status": "success",
     }
 
 
-@app.get("/api/health")
+@app.get("/api/health", tags=["Health Check"])
 def health_check(db: Session = Depends(get_db)):
-    """Verify database connectivity and return the current database name and server time."""
-    # Run a lightweight query against PostgreSQL to confirm the connection works.
-    result = db.execute(text("SELECT current_database(), current_timestamp"))
-    database_info = result.fetchone()
-
-    return {
-        "status": "success",
-        "message": "Supabase PostgreSQL connection is successful",
-        "database": database_info[0],
-        "server_time": str(database_info[1]),
-    }
+    try:
+        result = db.execute(text("SELECT current_database(), current_timestamp"))
+        database_info = result.fetchone()
+        return {
+            "status": "success",
+            "message": "Supabase PostgreSQL connection is successful",
+            "database": database_info[0],
+            "server_time": str(database_info[1]),
+        }
+    except Exception as error:
+        return {
+            "status": "error",
+            "message": "Database connection failed",
+            "details": str(error),
+        }
