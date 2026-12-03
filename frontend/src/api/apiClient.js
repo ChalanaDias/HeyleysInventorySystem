@@ -1,10 +1,12 @@
 import axios from 'axios';
 
 // One shared API configuration for the entire frontend.
-// Strip trailing slashes and any trailing "/api" so requests to "/api/v1/..."
-// never turn into "/api/api/v1/...".
+// Strip a trailing API prefix so requests to "/api/v1/..." are not duplicated.
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-const API_BASE_URL = rawBaseUrl.trim().replace(/\/+$/, '').replace(/\/api$/, '');
+const API_BASE_URL = rawBaseUrl
+  .trim()
+  .replace(/\/+$/, '')
+  .replace(/\/api(?:\/v1)?$/, '');
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
