@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from HeyleysInventorySystem.backend.app.db.database import get_db
+from HeyleysInventorySystem.backend.app.db.data_base import get_db
 from HeyleysInventorySystem.backend.app.models.security import (
     User,
     Role,
