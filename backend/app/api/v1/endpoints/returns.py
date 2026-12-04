@@ -7,7 +7,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from HeyleysInventorySystem.backend.app.db.database import get_db
+from HeyleysInventorySystem.backend.app.db.data_base import get_db
 from HeyleysInventorySystem.backend.app.core.security import require_permission
 from HeyleysInventorySystem.backend.app.models.sales import (
     Customer,

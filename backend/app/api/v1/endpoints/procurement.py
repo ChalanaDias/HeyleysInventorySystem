@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
-from HeyleysInventorySystem.backend.app.db.database import get_db, engine
+from HeyleysInventorySystem.backend.app.db.data_base import get_db, engine
 from HeyleysInventorySystem.backend.app.models.base import Base
 import HeyleysInventorySystem.backend.app.models as models_pkg
 from HeyleysInventorySystem.backend.app.models.security import User, AuditLog

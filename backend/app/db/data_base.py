@@ -1,15 +1,7 @@
-
-# HAYLEYS CONSUMER
-# INVENTORY MANAGEMENT SYSTEM
-# Database Connection and Session Management
-# Database: Supabase PostgreSQL
-# ORM: SQLAlchemy
-
 import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 

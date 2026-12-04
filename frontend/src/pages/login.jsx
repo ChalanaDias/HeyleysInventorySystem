@@ -1,5 +1,6 @@
 
 import { useState } from 'react';
+import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 
@@ -82,6 +83,7 @@ function Icon({ name, size = 18 }) {
 }
 
 export default function Login() {
+  const dispatch = useDispatch();
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
