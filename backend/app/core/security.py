@@ -164,3 +164,21 @@ def require_permission(required_permission: str):
         return current_user
 
     return permission_checker
+
+
+def require_any_permission(*allowed_permissions: str):
+    """Restrict endpoint access to roles possessing at least one listed permission_key."""
+    allowed_set = set(allowed_permissions)
+
+    def permission_checker(current_user: dict = Depends(get_current_user)) -> dict:
+        if (
+            current_user["role_name"] != "System Admin"
+            and not allowed_set.intersection(current_user.get("permissions", []))
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied. Insufficient role privileges.",
+            )
+        return current_user
+
+    return permission_checker

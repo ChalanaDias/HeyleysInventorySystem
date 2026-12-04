@@ -45,6 +45,7 @@ from HeyleysInventorySystem.backend.app.schemas.security import (
     NotificationItemResponse,
     NotificationsListResponse,
 )
+from HeyleysInventorySystem.backend.app.core.rate_limit import rate_limit
 from HeyleysInventorySystem.backend.app.core.security import (
     get_password_hash,
     verify_password,
@@ -91,10 +92,15 @@ def _get_role_permissions(db: Session, role_id: int) -> list[str]:
 # 1. AUTHENTICATION, REGISTRATION & PASSWORD RESET
 # ---------------------------------------------------------
 
-@router.post("/auth/login", response_model=TokenResponse, tags=["Authentication"])
+@router.post(
+    "/auth/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(rate_limit(max_requests=10, window_seconds=300, scope="login"))],
+    tags=["Authentication"],
+)
 def login_user(credentials: LoginRequest, db: Session = Depends(get_db)):
     """Authenticate user with email & password and return a JWT bearer token."""
-    user = db.query(User).filter(User.email == credentials.email.lower()).first()
+    user = db.query(User).filter(User.email == credentials.email.strip().lower()).first()
 
     if not user or not verify_password(credentials.password, user.password_hash):
         raise HTTPException(
@@ -143,6 +149,7 @@ def login_user(credentials: LoginRequest, db: Session = Depends(get_db)):
     "/auth/register",
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit(max_requests=5, window_seconds=900, scope="register"))],
     tags=["Authentication"],
 )
 def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
@@ -225,6 +232,7 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
 @router.post(
     "/auth/forgot-password",
     response_model=ForgotPasswordResponse,
+    dependencies=[Depends(rate_limit(max_requests=5, window_seconds=900, scope="forgot_password"))],
     tags=["Authentication"],
 )
 def request_password_reset(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
@@ -292,7 +300,8 @@ def create_user(
     current_user: dict = Depends(require_permission("user:manage")),
 ):
     """Create a new user account with a hashed password."""
-    existing = db.query(User).filter(User.email == payload.email.lower()).first()
+    clean_email = payload.email.strip().lower()
+    existing = db.query(User).filter(User.email == clean_email).first()
     if existing:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -308,8 +317,8 @@ def create_user(
 
     new_user = User(
         role_id=payload.role_id,
-        full_name=payload.full_name,
-        email=payload.email.lower(),
+        full_name=payload.full_name.strip(),
+        email=clean_email,
         password_hash=get_password_hash(payload.password),
         phone=payload.phone,
         is_active=payload.is_active,
@@ -351,17 +360,18 @@ def update_user(
         user.role_id = payload.role_id
 
     if payload.full_name is not None:
-        user.full_name = payload.full_name
+        user.full_name = payload.full_name.strip()
 
     if payload.email is not None:
+        clean_email = payload.email.strip().lower()
         email_conflict = (
             db.query(User)
-            .filter(User.email == payload.email.lower(), User.user_id != user_id)
+            .filter(User.email == clean_email, User.user_id != user_id)
             .first()
         )
         if email_conflict:
             raise HTTPException(status_code=400, detail="Email already in use.")
-        user.email = payload.email.lower()
+        user.email = clean_email
 
     if payload.phone is not None:
         user.phone = payload.phone
