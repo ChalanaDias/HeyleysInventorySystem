@@ -1,7 +1,7 @@
 # ==============================================================================
 # HAYLEYS CONSUMER - INVENTORY MANAGEMENT SYSTEM
 # File: backend/app/api/v1/endpoints/procurement.py
-# Purpose: API endpoints for Suppliers, Warehouses, Products, Purchase Orders
+# Purpose: API endpoints for Suppliers, Products, Purchase Orders
 #          (Create, View, Search, Update), and Warehouse Receiving (GRN).
 # ==============================================================================
 
@@ -30,6 +30,7 @@ from HeyleysInventorySystem.backend.app.models.security import User, AuditLog
 from HeyleysInventorySystem.backend.app.core.security import (
     get_current_user,
     require_permission,
+    require_any_permission,
 )
 from HeyleysInventorySystem.backend.app.schemas.procurement import (
     SupplierCreate,
@@ -916,11 +917,17 @@ def serialize_purchase_order(db: Session, po) -> PurchaseOrderResponse:
 
 
 # ==============================================================================
-# SECTION 4: REFERENCE DATA ENDPOINTS (SUPPLIERS, WAREHOUSES, CATALOG PRODUCTS)
+# SECTION 4: REFERENCE DATA ENDPOINTS (SUPPLIERS & CATALOG PRODUCTS)
+# Note: /warehouses is served by settings.py with JWT authentication.
 # ==============================================================================
 
 @router.get("/suppliers", response_model=list[SupplierResponse], tags=["Suppliers"])
-def list_suppliers(db: Session = Depends(get_db)):
+def list_suppliers(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(
+        require_any_permission("suppliers:view", "suppliers:manage", "po:view", "po:create")
+    ),
+):
     """
     Return all active suppliers from PostgreSQL for Purchase Order creation.
     """
@@ -939,31 +946,13 @@ def list_suppliers(db: Session = Depends(get_db)):
     ]
 
 
-@router.get("/warehouses", tags=["Suppliers"])
-def list_warehouses(db: Session = Depends(get_db)):
-    """
-    Return all active warehouses from PostgreSQL.
-    """
-    ensure_reference_data_seeded(db)
-    if WarehouseModel is None:
-        return [{"warehouse_id": 1, "warehouse_name": "Central Distribution Hub A"}]
-    rows = db.query(WarehouseModel).all()
-    return [
-        {
-            "warehouse_id": get_pk_val(w, "warehouse_id", "id"),
-            "warehouse_code": str(
-                get_val(w, "warehouse_code", "code", default="WH-01")
-            ),
-            "warehouse_name": str(
-                get_val(w, "warehouse_name", "name", default="Central Distribution Hub")
-            ),
-        }
-        for w in rows
-    ]
-
-
 @router.get("/catalog-products", tags=["Suppliers"])
-def list_catalog_products(db: Session = Depends(get_db)):
+def list_catalog_products(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(
+        require_any_permission("inventory:view", "po:view", "po:create")
+    ),
+):
     """
     Return all valid catalog products from PostgreSQL for selecting Purchase Order line items.
     """
