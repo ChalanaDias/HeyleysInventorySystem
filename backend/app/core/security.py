@@ -10,7 +10,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from HeyleysInventorySystem.backend.app.core.config import settings
-from HeyleysInventorySystem.backend.app.db.database import get_db
+from HeyleysInventorySystem.backend.app.db.data_base import get_db
 from HeyleysInventorySystem.backend.app.models.security import (
     User,
     Role,
