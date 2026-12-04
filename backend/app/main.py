@@ -15,7 +15,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
-from HeyleysInventorySystem.backend.app.db.database import get_db, engine, SessionLocal
+from HeyleysInventorySystem.backend.app.api.v1.api import api_router
+from HeyleysInventorySystem.backend.app.db.database import engine, get_db, SessionLocal
 from HeyleysInventorySystem.backend.app.models.base import Base
 import HeyleysInventorySystem.backend.app.models as models
 from HeyleysInventorySystem.backend.app.models.security import (
@@ -25,7 +26,6 @@ from HeyleysInventorySystem.backend.app.models.security import (
     User,
 )
 from HeyleysInventorySystem.backend.app.core.security import get_password_hash
-from HeyleysInventorySystem.backend.app.api.v1.api import api_router
 
 
 def seed_initial_rbac_data():
@@ -237,6 +237,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount all versioned API routes under /api/v1
 app.include_router(api_router, prefix="/api/v1")
 
 

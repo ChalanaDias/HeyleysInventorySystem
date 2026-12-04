@@ -1,4 +1,3 @@
-
 import { createSlice } from '@reduxjs/toolkit';
 
 function loadStoredJson(key, fallback) {
@@ -28,6 +27,7 @@ const authSlice = createSlice({
   initialState,
 
   reducers: {
+    // Save authenticated user and JWT token in Redux state and localStorage
     setCredentials: (state, action) => {
       const { token, user } = action.payload;
       state.token = token;
