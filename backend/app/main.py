@@ -26,9 +26,6 @@ from HeyleysInventorySystem.backend.app.models.security import (
     RolePermission,
     User,
 )
-<<<<<<< HEAD
-from HeyleysInventorySystem.backend.app.core.security import get_password_hash
-=======
 from HeyleysInventorySystem.backend.app.core.security import get_password_hash
 
 ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
@@ -280,4 +277,3 @@ def health_check(db: Session = Depends(get_db)):
             "status": "error",
             "message": "Database connection failed",
         }
->>>>>>> main
