@@ -1,6 +1,5 @@
-
 # HAYLEYS CONSUMER - INVENTORY MANAGEMENT SYSTEM
-# File: product.py
+# File: backend/app/schemas/product.py
 # Purpose: Validate product and inventory API data.
 # Technology: Pydantic v2
 
@@ -65,7 +64,6 @@ class InventoryBalanceResponse(BaseModel):
     product_id: int
     warehouse_id: int
     location_id: int
-
     quantity_on_hand: Decimal
     reorder_level: Decimal
 
@@ -77,4 +75,4 @@ class InventoryBalanceResponse(BaseModel):
 class ProductInventoryResponse(ProductResponse):
     """Product details together with inventory information."""
 
-    inventory_balances: list[InventoryBalanceResponse] = []
+    inventory_balances: list[InventoryBalanceResponse] = Field(default_factory=list)
