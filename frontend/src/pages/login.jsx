@@ -1,7 +1,7 @@
 
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
+import { useNavigate } from 'react-router-dom';
 
 import apiClient from '../api/apiClient';
 import { setCredentials } from '../store/slices/authSlice';
@@ -82,8 +82,8 @@ function Icon({ name, size = 18 }) {
 }
 
 export default function Login() {
-  const navigate = useNavigate();
   const dispatch = useDispatch();
+  const navigate = useNavigate();
 
   const [mode, setMode] = useState('signin');
   const [email, setEmail] = useState('');
