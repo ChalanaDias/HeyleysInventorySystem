@@ -1,15 +1,10 @@
-
 # HAYLEYS CONSUMER - INVENTORY MANAGEMENT SYSTEM
-# File: product.py
+# File: backend/app/schemas/product.py
 # Purpose: Validate product and inventory API data.
 # Technology: Pydantic v2
 
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
-
-from HeyleysInventorySystem.backend.app.schemas.inventory import (
-    InventoryBalanceResponse,
-)
 
 
 # ------------------------------------------
@@ -54,6 +49,23 @@ class ProductResponse(ProductBase):
 
     product_id: int
     is_active: bool
+
+
+# ------------------------------------------
+# INVENTORY RESPONSE SCHEMA
+# ------------------------------------------
+
+class InventoryBalanceResponse(BaseModel):
+    """Inventory quantity for a product at a warehouse."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    balance_id: int
+    product_id: int
+    warehouse_id: int
+    location_id: int
+    quantity_on_hand: Decimal
+    reorder_level: Decimal
 
 
 # ------------------------------------------
