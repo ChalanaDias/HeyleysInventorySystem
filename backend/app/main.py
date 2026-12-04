@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from HeyleysInventorySystem.backend.app.api.v1.api import api_router
-from HeyleysInventorySystem.backend.app.db.database import engine, get_db, SessionLocal
+from HeyleysInventorySystem.backend.app.db.data_base import engine, get_db, SessionLocal
 from HeyleysInventorySystem.backend.app.models.base import Base
 import HeyleysInventorySystem.backend.app.models as models
 from HeyleysInventorySystem.backend.app.models.security import (
