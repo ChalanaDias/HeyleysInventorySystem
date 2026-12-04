@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from HeyleysInventorySystem.backend.app.db.data_base import get_db
 from HeyleysInventorySystem.backend.app.core.security import (
-    get_current_user,
     require_permission,
+    require_any_permission,
 )
 from HeyleysInventorySystem.backend.app.models.sales import (
     Customer,
@@ -465,7 +465,16 @@ def serialize_sales_order(
 )
 def list_customers(
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(
+        require_any_permission(
+            "sales_order:view",
+            "sales_order:create",
+            "sales_order:approve",
+            "returns:view",
+            "returns:create",
+            "returns:manage",
+        )
+    ),
 ):
     """List all active retail/distributor customer accounts."""
 
@@ -550,7 +559,16 @@ def list_sales_orders(
         alias="status",
     ),
     db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    current_user: dict = Depends(
+        require_any_permission(
+            "sales_order:view",
+            "sales_order:create",
+            "sales_order:approve",
+            "returns:view",
+            "returns:create",
+            "returns:manage",
+        )
+    ),
 ):
     """List sales orders with line items and customer information."""
 
@@ -852,5 +870,8 @@ def update_sales_order_status(
     # Save changes and return the updated order.
     db.commit()
     db.refresh(order)
+<<<<<<< HEAD
 
+=======
+>>>>>>> main
     return serialize_sales_order(db, order)
