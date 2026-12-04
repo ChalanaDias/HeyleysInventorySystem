@@ -7,6 +7,10 @@
 from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field
 
+from HeyleysInventorySystem.backend.app.schemas.inventory import (
+    InventoryBalanceResponse,
+)
+
 
 # ------------------------------------------
 # PRODUCT SCHEMAS
@@ -53,28 +57,10 @@ class ProductResponse(ProductBase):
 
 
 # ------------------------------------------
-# INVENTORY RESPONSE SCHEMA
-# ------------------------------------------
-
-class InventoryBalanceResponse(BaseModel):
-    """Inventory quantity for a product at a warehouse."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    balance_id: int
-    product_id: int
-    warehouse_id: int
-    location_id: int
-
-    quantity_on_hand: Decimal
-    reorder_level: Decimal
-
-
-# ------------------------------------------
 # PRODUCT WITH INVENTORY
 # ------------------------------------------
 
 class ProductInventoryResponse(ProductResponse):
     """Product details together with inventory information."""
 
-    inventory_balances: list[InventoryBalanceResponse] = []
+    inventory_balances: list[InventoryBalanceResponse] = Field(default_factory=list)

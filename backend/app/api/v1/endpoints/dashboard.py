@@ -10,7 +10,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from HeyleysInventorySystem.backend.app.db.database import get_db
+from HeyleysInventorySystem.backend.app.db.data_base import get_db
 from HeyleysInventorySystem.backend.app.core.security import require_permission
 from HeyleysInventorySystem.backend.app.models.product import (
     Product,
