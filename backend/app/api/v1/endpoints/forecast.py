@@ -23,7 +23,7 @@ from HeyleysInventorySystem.backend.app.core.security import (
     require_permission
 )
 
-from HeyleysInventorySystem.backend.app.db.database import (
+from HeyleysInventorySystem.backend.app.db.data_base import (
     get_db
 )
 
