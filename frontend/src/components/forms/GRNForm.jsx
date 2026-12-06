@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import apiClient from '../../api/apiClient';
 
 function getReceiveLines(po) {
@@ -14,6 +14,7 @@ function getReceiveLines(po) {
       actual_received_qty: Number(item.remaining_qty) || 0,
       rejected_qty: 0,
       batch_number: '',
+      remarks: '',
     }));
 }
 
@@ -25,12 +26,13 @@ function formatCurrency(value) {
 }
 
 export default function GRNForm({
-  purchaseOrders = [],
+  purchaseOrders: initialPurchaseOrders = [],
   initialPo = null,
   onClose,
   onRecorded,
 }) {
-  const [selectedPoId, setSelectedPoId] = useState(initialPo?.po_id || '');
+  const [purchaseOrders, setPurchaseOrders] = useState(initialPurchaseOrders);
+  const [selectedPoId, setSelectedPoId] = useState(initialPo?.po_id ? String(initialPo.po_id) : '');
   const [invoiceNumber, setInvoiceNumber] = useState('');
   const [receivingBay, setReceivingBay] = useState('');
   const [carrierNumber, setCarrierNumber] = useState('');
@@ -39,9 +41,49 @@ export default function GRNForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Load purchase orders directly from the backend when the GRN form opens.
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchPurchaseOrders = async () => {
+      try {
+        const response = await apiClient.get('/api/v1/purchase-orders');
+
+        const orders = Array.isArray(response.data)
+          ? response.data
+          : response.data?.items || response.data?.data || [];
+
+        if (isMounted) {
+          setPurchaseOrders(orders);
+
+          if (initialPo?.po_id) {
+            const matched = orders.find(
+              (order) => String(order.po_id) === String(initialPo.po_id)
+            );
+            setSelectedPoId(String(initialPo.po_id));
+            setReceiveLines(getReceiveLines(matched || initialPo));
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load purchase orders:', error);
+        if (isMounted) {
+          setErrorMsg(
+            error.response?.data?.detail ||
+              'Failed to load purchase orders. Please try again.'
+          );
+        }
+      }
+    };
+
+    fetchPurchaseOrders();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [initialPo]);
+
   const eligibleOrders = purchaseOrders.filter(
     (po) =>
-      po.status !== 'RECEIVED' &&
       po.status !== 'CANCELLED' &&
       (po.items || []).some((item) => Number(item.remaining_qty) > 0)
   );
@@ -52,7 +94,11 @@ export default function GRNForm({
 
   const selectPurchaseOrder = (poId) => {
     setSelectedPoId(poId);
-    const po = eligibleOrders.find((item) => String(item.po_id) === String(poId));
+
+    const po = purchaseOrders.find(
+      (item) => String(item.po_id) === String(poId)
+    );
+
     setReceiveLines(getReceiveLines(po));
     setErrorMsg('');
   };
@@ -93,10 +139,16 @@ export default function GRNForm({
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submitting) return;
     setErrorMsg('');
 
     if (!selectedPo) {
-      setErrorMsg('Select a purchase order to receive.');
+      setErrorMsg('Please select a Purchase Order to receive before confirming GRN intake.');
+      return;
+    }
+
+    if (!invoiceNumber.trim() || !receivingBay.trim()) {
+      setErrorMsg('Please enter both Supplier Invoice / Delivery Note and Receiving Bay / Staging Dock.');
       return;
     }
 
@@ -112,11 +164,12 @@ export default function GRNForm({
       deliveredItems.some(
         (line) =>
           Number(line.actual_received_qty) > line.remaining_qty ||
-          Number(line.rejected_qty) > Number(line.actual_received_qty)
+          Number(line.rejected_qty) > Number(line.actual_received_qty) ||
+          Number(line.rejected_qty) < 0
       )
     ) {
       setErrorMsg(
-        'Received quantities cannot exceed the remaining PO quantities, and rejected quantities cannot exceed received quantities.'
+        'Received quantities cannot exceed the remaining PO quantities, and rejected quantities must be between 0 and received quantities.'
       );
       return;
     }
@@ -132,35 +185,40 @@ export default function GRNForm({
 
     setSubmitting(true);
     try {
-      const response = await apiClient.post(
-        `/api/v1/receiving/purchase-orders/${selectedPo.po_id}/receive`,
-        {
-          warehouse_id: selectedPo.warehouse_id || 1,
-          notes: notes || null,
-          items: deliveredItems.map((line) => ({
+      const payload = {
+        warehouse_id: selectedPo.warehouse_id || 1,
+        notes: notes || null,
+        items: deliveredItems.map((line) => {
+          const actualQty = Number(line.actual_received_qty);
+          const rejectedQty = Number(line.rejected_qty) || 0;
+          const defaultRemark =
+            rejectedQty > 0
+              ? `Condition: ${rejectedQty >= actualQty ? 'Rejected' : 'Partially rejected'}`
+              : 'Condition: Accepted';
+
+          return {
             po_item_id: line.po_item_id,
             product_id: line.product_id,
-            actual_received_qty: Number(line.actual_received_qty),
-            rejected_qty: Number(line.rejected_qty) || 0,
+            actual_received_qty: actualQty,
+            rejected_qty: rejectedQty,
             batch_number: line.batch_number.trim() || null,
-            remarks:
-              Number(line.rejected_qty) > 0
-                ? `Condition: ${
-                    Number(line.rejected_qty) >= Number(line.actual_received_qty)
-                      ? 'Rejected'
-                      : 'Partially rejected'
-                  }`
-                : 'Condition: Accepted',
-          })),
-        }
+            remarks: line.remarks?.trim() || defaultRemark,
+          };
+        }),
+      };
+
+      const response = await apiClient.post(
+        `/api/v1/receiving/purchase-orders/${selectedPo.po_id}/receive`,
+        payload
       );
 
       const data = response.data;
       onRecorded?.(
         `GRN ${data.grn_number} recorded by ${data.received_by_name}! PO ${data.po_number} is now ${data.po_status}.`
       );
-      onClose();
+      onClose?.();
     } catch (error) {
+      console.error('GRN submission failed:', error);
       setErrorMsg(
         error.response?.data?.detail || error.message || 'Failed to record warehouse receiving.'
       );
@@ -173,7 +231,7 @@ export default function GRNForm({
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-[#001d13]/60 p-3 sm:p-5"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
+        if (event.target === event.currentTarget && !submitting) onClose?.();
       }}
     >
       <section
@@ -199,18 +257,24 @@ export default function GRNForm({
               </p>
             </div>
           </div>
+
           <button
             type="button"
             onClick={onClose}
             disabled={submitting}
-            aria-label="Close GRN form"
-            className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50"
+            aria-label="Close GRN intake modal"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#d5eadf] text-base font-bold text-gray-500 transition hover:bg-gray-100 hover:text-[#10251d] disabled:opacity-50"
           >
             ✕
           </button>
         </header>
 
-        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto p-4 sm:p-6">
+        <form
+          id="grn-form"
+          noValidate
+          onSubmit={handleSubmit}
+          className="space-y-4 overflow-y-auto p-4 sm:p-6"
+        >
           {errorMsg && (
             <div
               role="alert"
@@ -226,7 +290,6 @@ export default function GRNForm({
             </label>
             <select
               id="grn-po"
-              required
               value={selectedPoId}
               onChange={(event) => selectPurchaseOrder(event.target.value)}
               className="w-full rounded-lg border border-[#bce3d0] bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-[#006241]"
@@ -278,7 +341,6 @@ export default function GRNForm({
               Supplier Invoice / Delivery Note *
               <input
                 type="text"
-                required
                 value={invoiceNumber}
                 onChange={(event) => setInvoiceNumber(event.target.value)}
                 placeholder="e.g. INV-PG-74796"
@@ -289,7 +351,6 @@ export default function GRNForm({
               Receiving Bay / Staging Dock *
               <input
                 type="text"
-                required
                 value={receivingBay}
                 onChange={(event) => setReceivingBay(event.target.value)}
                 placeholder="e.g. Central Hub A (Bay 02)"
@@ -495,8 +556,7 @@ export default function GRNForm({
             </button>
             <button
               type="submit"
-              disabled={submitting || !selectedPo || receiveLines.length === 0}
-              className="rounded-xl bg-[#006241] px-5 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#004e34] disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-xl bg-[#006241] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#004e34]"
             >
               {submitting ? 'Recording GRN…' : '✓ Confirm & Log GRN Intake'}
             </button>
