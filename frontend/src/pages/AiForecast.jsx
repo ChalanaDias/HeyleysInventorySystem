@@ -554,7 +554,7 @@ export default function AiForecast() {
         </div>
 
         {/* Forecast Summary Statistics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-gradient-to-r from-[#f0fdf4] via-[#ecfdf5] to-[#f7faf8] p-3.5 rounded-xl border border-[#d1fae5] text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 bg-gradient-to-r from-[#f0fdf4] via-[#ecfdf5] to-[#f7faf8] p-3.5 rounded-xl border border-[#d1fae5] text-xs">
 
           <div>
             <span className="text-[11px] text-[#527967] font-medium block">
