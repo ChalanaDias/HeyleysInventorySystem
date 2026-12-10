@@ -870,4 +870,8 @@ def update_sales_order_status(
     # Save changes and return the updated order.
     db.commit()
     db.refresh(order)
+<<<<<<< HEAD
+
+=======
+>>>>>>> main
     return serialize_sales_order(db, order)
