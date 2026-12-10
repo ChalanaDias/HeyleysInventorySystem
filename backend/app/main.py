@@ -5,12 +5,13 @@ import os
 import sys
 from pathlib import Path
 
-# Allow running uvicorn from either parent directory or backend/ directory
 ROOT_DIR = Path(__file__).resolve().parents[3]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+for path_str in (str(ROOT_DIR), str(BACKEND_DIR)):
+    if path_str not in sys.path:
+        sys.path.insert(0, path_str)
 
-from fastapi import FastAPI, Depends
+from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -29,47 +30,36 @@ from HeyleysInventorySystem.backend.app.core.security import get_password_hash
 
 
 def seed_initial_rbac_data():
-    """Seed all 28 granular system permissions, default roles, and System Admin user."""
+    """Seed all 28 granular system permissions, default roles, and optional initial admin."""
     db = SessionLocal()
     try:
-        # Complete list of granular manual permissions across all modules and functions
         default_permissions = [
-            # 1. Dashboard
             ("dashboard:view", "View main executive dashboard and KPI analytics"),
-            # 2. Inventory & SKU Catalog
             ("inventory:view", "View inventory catalog and stock levels"),
             ("inventory:create", "Add new SKUs to the catalog"),
             ("inventory:edit", "Edit existing SKU details and pricing"),
             ("inventory:adjust", "Batch adjust stock quantities"),
             ("inventory:export", "Export inventory registry reports"),
-            # 3. Purchase Orders (PO)
             ("po:view", "View purchase orders"),
             ("po:create", "Create and edit purchase orders"),
             ("po:approve", "Approve or reject purchase orders"),
             ("po:export", "Export purchase order reports"),
-            # 4. Goods Received Notes (GRN)
             ("grn:view", "View goods received notes (GRN)"),
             ("grn:receive", "Record and verify inbound GRN stock"),
-            # 5. Sales Orders & POS Dispatch
             ("sales_order:view", "View sales orders and POS dispatches"),
             ("sales_order:create", "Create POS and sales orders"),
             ("sales_order:approve", "Approve sales orders"),
-            # 6. Returns & RMA
             ("returns:view", "View customer returns and RMA queue"),
             ("returns:create", "Create new RMA return tickets"),
             ("returns:manage", "Approve, quarantine, or restock returns"),
-            # 7. AI Demand Forecasting
             ("forecast:view", "View AI demand forecasting and trends"),
             ("forecast:run", "Run and configure AI forecast models"),
-            # 8. Suppliers
             ("suppliers:view", "View suppliers directory"),
             ("suppliers:manage", "Create and edit supplier profiles"),
-            # 9. Users, Roles & Audit
             ("user:view", "View users and security roles page"),
             ("user:manage", "Create, edit, and activate/deactivate users"),
             ("role:manage", "Create custom roles and modify role permissions"),
             ("audit:view", "View and export security audit logs"),
-            # 10. System Settings
             ("settings:view", "View system and warehouse hub settings"),
             ("settings:manage", "Modify active hub and system configurations"),
         ]
@@ -163,7 +153,6 @@ def seed_initial_rbac_data():
                             )
                         )
             elif role_name == "System Admin":
-                # Ensure System Admin always has all newly added permissions
                 existing_pids = {
                     rp.permission_id
                     for rp in db.query(RolePermission)
@@ -177,15 +166,19 @@ def seed_initial_rbac_data():
             if role_name == "System Admin":
                 admin_role_id = role.role_id
 
-        admin_email = "admin@hayleys.com"
+        admin_email = os.getenv("ADMIN_EMAIL", "admin@hayleys.com").strip().lower()
+        admin_password = os.getenv("ADMIN_INITIAL_PASSWORD", "").strip()
+        if not admin_password and not IS_PRODUCTION:
+            admin_password = "Admin@123"
+
         admin_user = db.query(User).filter(User.email == admin_email).first()
-        if not admin_user and admin_role_id:
+        if not admin_user and admin_role_id and admin_password:
             db.add(
                 User(
                     role_id=admin_role_id,
-                    full_name="Stephanie Fernando",
+                    full_name=os.getenv("ADMIN_FULL_NAME", "System Administrator"),
                     email=admin_email,
-                    password_hash=get_password_hash("Admin@123"),
+                    password_hash=get_password_hash(admin_password),
                     phone="+94112627000",
                     is_active=True,
                 )
@@ -208,34 +201,53 @@ except Exception as error:
     print(f"Error: {error}")
 
 
+show_docs = (not IS_PRODUCTION) or ENABLE_API_DOCS
+
 app = FastAPI(
     title="Hayleys Consumer Inventory Management System",
     description="Backend API for the Hayleys Consumer Inventory Management System",
     version="1.0.0",
+    docs_url="/docs" if show_docs else None,
+    redoc_url="/redoc" if show_docs else None,
+    openapi_url="/openapi.json" if show_docs else None,
 )
 
-# Allowed frontend origins for local development and Vercel production deployment
-allowed_origins = [
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://127.0.0.1:5173",
-    "https://heyleysinventorysystem-frontend.vercel.app",
-]
+# Strictly restrict CORS to explicitly trusted origins (no wildcard *.vercel.app)
+allowed_origins = ["https://heyleysinventorysystem-frontend.vercel.app"]
+if not IS_PRODUCTION:
+    allowed_origins.extend([
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+    ])
 
-# Optionally include a custom production frontend URL from environment variables
-frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
-if frontend_url and frontend_url not in allowed_origins:
-    allowed_origins.append(frontend_url)
+for env_key in ("FRONTEND_URL", "FRONTEND_URLS"):
+    raw_urls = os.getenv(env_key, "")
+    for item in raw_urls.split(","):
+        clean = item.strip().rstrip("/")
+        if clean and clean not in allowed_origins:
+            allowed_origins.append(clean)
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    # Automatically allow all Vercel production and preview deployment URLs
-    allow_origin_regex=r"^https://.*\.vercel\.app$",
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if IS_PRODUCTION:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
+
 
 app.include_router(api_router, prefix="/api/v1")
 
@@ -251,17 +263,13 @@ def root():
 @app.get("/api/health", tags=["Health Check"])
 def health_check(db: Session = Depends(get_db)):
     try:
-        result = db.execute(text("SELECT current_database(), current_timestamp"))
-        database_info = result.fetchone()
+        db.execute(text("SELECT 1"))
         return {
             "status": "success",
-            "message": "Supabase PostgreSQL connection is successful",
-            "database": database_info[0],
-            "server_time": str(database_info[1]),
+            "message": "Database connection is healthy",
         }
-    except Exception as error:
+    except Exception:
         return {
             "status": "error",
             "message": "Database connection failed",
-            "details": str(error),
         }

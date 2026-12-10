@@ -435,7 +435,9 @@ export default function PurchaseOrder() {
                                   </Can>
                                 )}
 
-                                {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
+                                {po.status !== 'RECEIVED' && (po.items || []).some(
+    (item) => Number(item.remaining_qty) > 0
+  )  && (
                                   <Can permission="grn:receive">
                                     <button
                                       type="button"

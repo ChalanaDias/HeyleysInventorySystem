@@ -34,6 +34,11 @@ export default function AiForecast() {
     handleSyncToErp,
   } = useForecastDashboard();
 
+  const hasInsufficientSalesHistory =
+    /No dispatched or delivered sales history|months of historical sales|no positive sales quantities|supervised training observations/i.test(
+      error || ''
+    );
+
   // Loading state
   if (isLoadingProducts || (isForecastLoading && !forecast)) {
     return (
@@ -48,19 +53,23 @@ export default function AiForecast() {
     );
   }
 
-  // API error state
+  // Error state
   if (error && !forecast) {
     return (
       <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6">
         <div className="max-w-lg w-full bg-white rounded-2xl border border-red-200 p-6 text-center space-y-4 shadow-sm">
           <h2 className="text-lg font-bold text-red-700">
-            Unable to load AI Forecast
+            {hasInsufficientSalesHistory
+              ? 'Insufficient sales history'
+              : 'Unable to load AI Forecast'}
           </h2>
 
           <p className="text-sm text-slate-600">{error}</p>
 
           <p className="text-xs text-slate-500">
-            Check the forecast API connection and try again.
+            {hasInsufficientSalesHistory
+              ? 'Forecasting requires at least 24 months of dispatched or delivered sales history for this product and partner. Try another selection or add the missing sales history.'
+              : 'Check the forecast API connection and try again.'}
           </p>
 
           <button
@@ -216,7 +225,7 @@ export default function AiForecast() {
   // ==========================================
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="forecast-page-content p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
 
       {/* API Error Message */}
       {error && (
@@ -329,7 +338,7 @@ export default function AiForecast() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 text-xs">
 
           {/* Product Selector */}
           <div>
@@ -545,7 +554,7 @@ export default function AiForecast() {
         </div>
 
         {/* Forecast Summary Statistics */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-gradient-to-r from-[#f0fdf4] via-[#ecfdf5] to-[#f7faf8] p-3.5 rounded-xl border border-[#d1fae5] text-xs">
+        <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-4 gap-3 bg-gradient-to-r from-[#f0fdf4] via-[#ecfdf5] to-[#f7faf8] p-3.5 rounded-xl border border-[#d1fae5] text-xs">
 
           <div>
             <span className="text-[11px] text-[#527967] font-medium block">

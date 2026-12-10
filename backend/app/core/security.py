@@ -10,7 +10,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from HeyleysInventorySystem.backend.app.core.config import settings
-from HeyleysInventorySystem.backend.app.db.database import get_db
+from HeyleysInventorySystem.backend.app.db.data_base import get_db
 from HeyleysInventorySystem.backend.app.models.security import (
     User,
     Role,
@@ -160,6 +160,24 @@ def require_permission(required_permission: str):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Permission denied. Missing '{required_permission}' privilege.",
+            )
+        return current_user
+
+    return permission_checker
+
+
+def require_any_permission(*allowed_permissions: str):
+    """Restrict endpoint access to roles possessing at least one listed permission_key."""
+    allowed_set = set(allowed_permissions)
+
+    def permission_checker(current_user: dict = Depends(get_current_user)) -> dict:
+        if (
+            current_user["role_name"] != "System Admin"
+            and not allowed_set.intersection(current_user.get("permissions", []))
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Permission denied. Insufficient role privileges.",
             )
         return current_user
 
