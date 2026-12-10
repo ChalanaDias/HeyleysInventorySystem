@@ -1,4 +1,3 @@
-
 import { Routes, Route, Navigate } from 'react-router-dom';
 
 import Header from './components/Header.jsx';
@@ -7,18 +6,17 @@ import NavBar from './components/NavBar.jsx';
 import Login from './pages/login.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Inventory from './pages/Inventory.jsx';
+import AiForecast from './pages/AiForecast.jsx';
 import Returns from './pages/Returns.jsx';
 import POSOrderEntry from './pages/POSOrderEntry.jsx';
 import UserRoles from './pages/UserROles.jsx';
 
-// Reuse the existing fixed header and navigation on the app pages.
 function AppLayout({ children }) {
   return (
     <div className="flex w-full min-h-screen bg-[#f4f8f5]">
       <Header />
       <NavBar />
 
-      {/* Match the fixed desktop sidebar; switch to its compact 64px mobile width. */}
       <main className="app-main flex-1 ml-[260px] max-[700px]:ml-[64px] min-w-0 min-[1600px]:ml-[325px]">
         {children}
       </main>
@@ -29,19 +27,19 @@ function AppLayout({ children }) {
 function App() {
   return (
     <Routes>
-      {/* Keep the login page as the initial destination. */}
       <Route path="/" element={<Navigate to="/login" replace />} />
-
-      {/* Login uses its own layout and does not show the app navigation. */}
       <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<SignUp />} />
 
       {/* Dashboard page */}
       <Route
         path="/dashboard"
         element={
-          <AppLayout>
-            <Dashboard />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Dashboard />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
@@ -49,9 +47,33 @@ function App() {
       <Route
         path="/inventory"
         element={
-          <AppLayout>
-            <Inventory />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Inventory />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/ai-forecast"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <AiForecast />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/purchase-orders"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <PurchaseOrder />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
@@ -59,9 +81,44 @@ function App() {
       <Route
         path="/returns"
         element={
-          <AppLayout>
-            <Returns />
-          </AppLayout>
+          <ProtectedRoute>
+            <AppLayout>
+              <Returns />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/pos-order-entry"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <POSOrderEntry />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/user-roles"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <UserRoles />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            <AppLayout>
+              <Settings />
+            </AppLayout>
+          </ProtectedRoute>
         }
       />
 
