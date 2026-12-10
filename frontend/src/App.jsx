@@ -1,3 +1,4 @@
+import Header from './components/Header.jsx'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import NavBar from './components/NavBar.jsx'
 import Inventory from './pages/Inventory.jsx'
@@ -16,4 +17,4 @@ function App() {
   )
 }
 
-export default App;
+export default App

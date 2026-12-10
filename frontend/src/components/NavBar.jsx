@@ -32,7 +32,8 @@ function NavBar() {
 
   return (
     <aside className="sidebar" id="main-navigation">
-      <NavLink className="brand" to={homePath} aria-label="Hayleys Consumer home">
+      {/* Brand link takes the user back to the dashboard. */}
+      <NavLink className="brand" to="/dashboard" aria-label="Hayleys Consumer home">
         <img className="brand-logo" src={hayleysLogo} alt="Hayleys Consumer" />
       </NavLink>
 
