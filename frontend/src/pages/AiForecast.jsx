@@ -42,7 +42,7 @@ export default function AiForecast() {
   // Loading state
   if (isLoadingProducts || (isForecastLoading && !forecast)) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6">
+      <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6 pt-[84px] min-[1600px]:pt-[101px]">
         <div className="text-center space-y-3">
           <div className="animate-spin rounded-full h-10 w-10 border-4 border-emerald-700 border-t-transparent mx-auto" />
           <p className="font-semibold text-[#005a36]">
@@ -56,7 +56,7 @@ export default function AiForecast() {
   // Error state
   if (error && !forecast) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6">
+      <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6 pt-[84px] min-[1600px]:pt-[101px]">
         <div className="max-w-lg w-full bg-white rounded-2xl border border-red-200 p-6 text-center space-y-4 shadow-sm">
           <h2 className="text-lg font-bold text-red-700">
             {hasInsufficientSalesHistory
@@ -87,7 +87,7 @@ export default function AiForecast() {
   // Empty data state
   if (!selectedSku || !selectedPartner || !nextMonthPrediction) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6">
+      <main className="min-h-screen flex items-center justify-center bg-[#f4f8f5] p-6 pt-[84px] min-[1600px]:pt-[101px]">
         <div className="max-w-lg w-full bg-white rounded-2xl border border-[#d8ece1] p-6 text-center space-y-3 shadow-sm">
           <h2 className="text-lg font-bold text-[#061911]">
             No forecast data available
@@ -225,7 +225,7 @@ export default function AiForecast() {
   // ==========================================
 
   return (
-    <div className="forecast-page-content p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="w-full min-w-0 max-w-7xl mx-auto px-4 pb-4 pt-[84px] space-y-6 sm:px-6 sm:pb-6 lg:px-8 lg:pb-8 min-[1600px]:pt-[101px]">
 
       {/* API Error Message */}
       {error && (
@@ -260,7 +260,7 @@ export default function AiForecast() {
           1. HEADER SECTION
       ====================================== */}
 
-      <div className="bg-[#0a2318] text-white p-5 sm:p-6 rounded-2xl border border-[#143d2c] shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-[#0a2318] text-white p-5 sm:p-6 rounded-2xl border border-[#143d2c] shadow-md flex flex-col xl:flex-row xl:items-center justify-between gap-4">
 
         <div className="space-y-1.5">
           <div className="flex items-center gap-2.5 flex-wrap">
@@ -282,7 +282,7 @@ export default function AiForecast() {
                 </span>
               </div>
 
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
+              <h1 className="min-w-0 text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2.5">
                 AI-Powered Demand &amp; Supply Forecasting
               </h1>
 
@@ -294,7 +294,7 @@ export default function AiForecast() {
         </div>
 
         {/* Backend and Model Information */}
-        <div className="flex items-center gap-2 flex-wrap text-xs self-start lg:self-center">
+        <div className="flex items-center gap-2 flex-wrap text-xs self-start xl:self-center">
 
           <div className="px-3 py-1.5 rounded-xl bg-[#0e2f21] border border-[#184834] text-emerald-200 flex items-center gap-1.5 font-medium">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -303,7 +303,7 @@ export default function AiForecast() {
 
           <div className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 flex items-center gap-1.5 font-semibold">
             <span className="material-symbols-outlined text-[15px] text-amber-300">
-              spark
+              auto_awesome
             </span>
 
             <span>
@@ -341,7 +341,7 @@ export default function AiForecast() {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 text-xs">
 
           {/* Product Selector */}
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-bold text-[#061911] uppercase tracking-wider mb-1.5">
               Select Product / SKU
             </label>
@@ -379,7 +379,7 @@ export default function AiForecast() {
           </div>
 
           {/* Partner Selector */}
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-bold text-[#061911] uppercase tracking-wider mb-1.5">
               Select Distributor or Retailer
             </label>
@@ -415,7 +415,7 @@ export default function AiForecast() {
           </div>
 
           {/* Forecast Horizon */}
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-bold text-[#061911] uppercase tracking-wider mb-1.5">
               Target Forecast Horizon
             </label>
@@ -454,7 +454,7 @@ export default function AiForecast() {
           </div>
 
           {/* Historical Timeline Zoom */}
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-bold text-[#061911] uppercase tracking-wider mb-1.5">
               Historical Timeline Zoom
             </label>
@@ -536,7 +536,7 @@ export default function AiForecast() {
 
               <span className="font-bold text-amber-700 flex items-center gap-1">
                 <span className="material-symbols-outlined text-[13px] text-amber-500">
-                  spark
+                  auto_awesome
                 </span>
                 AI Predicted (Next Month)
               </span>

@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from HeyleysInventorySystem.backend.app.api.v1.api import api_router
-from HeyleysInventorySystem.backend.app.db.data_base import engine, get_db, SessionLocal
+from HeyleysInventorySystem.backend.app.db.database import engine, get_db, SessionLocal
 from HeyleysInventorySystem.backend.app.models.base import Base
 import HeyleysInventorySystem.backend.app.models as models
 from HeyleysInventorySystem.backend.app.models.security import (
@@ -26,11 +26,10 @@ from HeyleysInventorySystem.backend.app.models.security import (
     RolePermission,
     User,
 )
+<<<<<<< HEAD
 from HeyleysInventorySystem.backend.app.core.security import get_password_hash
-
-ENVIRONMENT = os.getenv("ENVIRONMENT", "development").strip().lower()
-IS_PRODUCTION = ENVIRONMENT == "production"
-ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "false").strip().lower() == "true"
+=======
+from HeyleysInventorySystem.backend.app.core.security import get_password_hash
 
 
 def seed_initial_rbac_data():
@@ -277,3 +276,4 @@ def health_check(db: Session = Depends(get_db)):
             "status": "error",
             "message": "Database connection failed",
         }
+>>>>>>> main

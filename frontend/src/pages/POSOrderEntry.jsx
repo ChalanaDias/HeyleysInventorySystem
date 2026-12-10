@@ -1,670 +1,107 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSelector } from 'react-redux';
-import apiClient from '../api/apiClient';
-import { Can, hasPermission } from '../utils/permissions';
+import { useMemo, useState } from 'react';
 
-const money = (n) =>
-  `Rs. ${Number(n || 0).toLocaleString('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-
+// StockPulse POS prototype. All catalog, credit, route and ERP data are examples.
+const initialCustomers = [
+  { id: 'RET-8842', name: 'Apex Supermarket', address: '1044 Market Street, Suite A, Metro District', credit: 45000, available: 12450, stop: 4, terms: 'Net 30 Terms' },
+  { id: 'RET-4091', name: 'Metro Care Pharmacies', address: '742 Evergreen Blvd', credit: 60000, available: 30000, stop: 1, terms: 'Net 30 Terms' },
+  { id: 'RET-5109', name: 'Downtown Rx & Wellness', address: '120 4th Avenue', credit: 35000, available: 15000, stop: 2, terms: 'Net 30 Terms' },
+  { id: 'CLI-3094', name: 'Central Clinic Pharmacy', address: '88 Medical Center Way', credit: 50000, available: 22000, stop: 3, terms: 'Net 30 Terms' },
+  { id: 'RET-7712', name: 'Valley Health Mart', address: '5500 Valley Parkway', credit: 40000, available: 20000, stop: 5, terms: 'Net 30 Terms' },
+  { id: 'RET-2290', name: 'QuickMed Express', address: '9 Commerce Road', credit: 25000, available: 11000, stop: 6, terms: 'Net 30 Terms' },
+  { id: 'RET-6711', name: 'Northside Medical Store', address: '15 North Avenue', credit: 28000, available: 13000, stop: 7, terms: 'Net 30 Terms' },
+  { id: 'RET-8022', name: 'Green Cross Outlet', address: '78 Hill Street', credit: 45000, available: 17000, stop: 8, terms: 'Net 30 Terms' },
+];
+const catalog = [
+  { sku: 'SKU-1048', name: 'Nordic Omega-3 Pure Concentrate (60 caps)', category: 'Pharmaceuticals', upc: 'UPC-849102', stock: 820, price: 24.5, carton: 24 },
+  { sku: 'SKU-2204', name: 'UltraGrip Nitrile Medical Gloves (Box 100)', category: 'Clinical Supplies', upc: 'UPC-129033', stock: 45, price: 39.5, carton: 10 },
+  { sku: 'SKU-3302', name: 'Antiseptic Hand Wash 500ml', category: 'Hygiene / Sanitation', upc: 'UPC-330200', stock: 310, price: 18.75, carton: 12 },
+  { sku: 'SKU-4410', name: 'Digital Thermometer', category: 'Electronics / Diagnostic', upc: 'UPC-441010', stock: 110, price: 68, carton: 6 },
+  { sku: 'SKU-5521', name: 'Sterile Gauze Pack', category: 'Clinical Supplies', upc: 'UPC-552100', stock: 480, price: 12, carton: 20 },
+  { sku: 'SKU-6625', name: 'Vitamin C Supplement', category: 'Pharmaceuticals', upc: 'UPC-662500', stock: 360, price: 21, carton: 24 },
+  { sku: 'SKU-7732', name: 'Disposable Face Masks (50)', category: 'Hygiene / Sanitation', upc: 'UPC-773200', stock: 670, price: 14.5, carton: 20 },
+  { sku: 'SKU-8841', name: 'First Aid Travel Kit', category: 'Packaged Goods', upc: 'UPC-884100', stock: 175, price: 74, carton: 8 },
+  { sku: 'SKU-9901', name: 'Blood Pressure Monitor', category: 'Electronics / Diagnostic', upc: 'UPC-990100', stock: 70, price: 145, carton: 4 },
+  { sku: 'SKU-GLT-9', name: 'Gillette Razor Pack', category: 'Packaged Goods', upc: 'UPC-990900', stock: 230, price: 34, carton: 12 },
+];
+const routeSeed = [
+  { customerId: 'RET-4091', eta: '08:30 AM', leg: '0.0 mi (Depot Start)', status: 'Fulfilled Order', sales: 4200 },
+  { customerId: 'RET-5109', eta: '10:00 AM', leg: '2.4 mi', status: 'Fulfilled Order', sales: 6150 },
+  { customerId: 'CLI-3094', eta: '11:45 AM', leg: '1.8 mi', status: 'Fulfilled Order', sales: 8070 },
+  { customerId: 'RET-8842', eta: '01:30 PM', leg: '0.9 mi', status: 'Current Stop', sales: 0 },
+  { customerId: 'RET-7712', eta: '02:45 PM', leg: '1.4 mi', status: 'Pending', sales: 0 },
+  { customerId: 'RET-2290', eta: '03:30 PM', leg: '1.1 mi', status: 'Pending', sales: 0 },
+  { customerId: 'RET-6711', eta: '04:15 PM', leg: '1.6 mi', status: 'Pending', sales: 0 },
+  { customerId: 'RET-8022', eta: '05:00 PM', leg: '1.2 mi', status: 'Pending', sales: 0 },
+];
+const money = (n) => `Rs. ${Number(n || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const panel = 'rounded-[22px] border border-[#d5e8dd] bg-white p-5 shadow-sm';
-const button =
-  'rounded-xl bg-[#00643f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#004e32] disabled:opacity-40 disabled:cursor-not-allowed';
-const paleButton =
-  'rounded-xl border border-[#c9efda] bg-[#effcf4] px-4 py-2.5 text-sm font-semibold text-[#075d40] hover:bg-[#e0f6e9]';
-const field =
-  'w-full rounded-xl border border-[#c9efda] bg-[#effcf4] px-3 py-2.5 text-sm text-[#0a3022] outline-none focus:border-[#00996a]';
+const button = 'rounded-xl bg-[#00643f] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#004e32] disabled:opacity-40 disabled:cursor-not-allowed';
+const paleButton = 'rounded-xl border border-[#c9efda] bg-[#effcf4] px-4 py-2.5 text-sm font-semibold text-[#075d40] hover:bg-[#e0f6e9]';
+const field = 'w-full rounded-xl border border-[#c9efda] bg-[#effcf4] px-3 py-2.5 text-sm text-[#0a3022] outline-none focus:border-[#00996a]';
 
-function getOrderBadge(status) {
-  const s = (status || '').toUpperCase();
-  if (s === 'FULFILLED') return 'bg-emerald-100 text-emerald-800';
-  if (s === 'APPROVED') return 'bg-sky-100 text-sky-800';
-  if (s === 'REJECTED' || s === 'CANCELLED') return 'bg-red-100 text-red-700';
-  return 'bg-amber-100 text-amber-800';
+function LineEditor({ line, onChange, onRemove }) {
+  const product = catalog.find((p) => p.sku === line.sku) || catalog[0];
+  const units = line.quantity * (line.pack === 'carton' ? product.carton : 1);
+  const cost = units * product.price;
+  return <div className="grid grid-cols-1 gap-3 border-b border-[#e1eee7] p-3 lg:grid-cols-[minmax(180px,2fr)_minmax(140px,1.4fr)_100px_110px_32px] lg:items-center">
+    <div><select aria-label="SKU product" className={field} value={line.sku} onChange={e => onChange({ ...line, sku: e.target.value, quantity: 1 })}>{catalog.map(p => <option key={p.sku} value={p.sku}>{p.sku} - {p.name}</option>)}</select><p className="mt-1 text-[11px] text-[#668576]">Stock: {product.stock} units • {product.upc}</p></div>
+    <div className="flex rounded-xl bg-[#eaf9f0] p-1"><button type="button" onClick={() => onChange({ ...line, pack: 'single', quantity: 1 })} className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold ${line.pack === 'single' ? 'bg-[#00643f] text-white' : 'text-[#638579]'}`}>Single ({money(product.price)})</button><button type="button" onClick={() => onChange({ ...line, pack: 'carton', quantity: 1 })} className={`flex-1 rounded-lg px-2 py-2 text-xs font-semibold ${line.pack === 'carton' ? 'bg-[#00643f] text-white' : 'text-[#638579]'}`}>Ctn ({product.carton})</button></div>
+    <div className="flex items-center justify-between rounded-xl border border-[#c9efda] px-2 py-2"><button type="button" aria-label="Decrease quantity" onClick={() => onChange({ ...line, quantity: Math.max(1, line.quantity - 1) })}>−</button><span className="font-bold">{line.quantity}</span><button type="button" aria-label="Increase quantity" onClick={() => onChange({ ...line, quantity: Math.min(Math.floor(product.stock / (line.pack === 'carton' ? product.carton : 1)), line.quantity + 1) })}>+</button></div>
+    <div className="text-sm font-bold">{money(cost)}</div><button type="button" aria-label="Remove item" className="text-rose-500" onClick={onRemove}>✕</button>
+  </div>;
 }
 
 export default function POSOrderEntry() {
-  const { user, activeHub } = useSelector((state) => state.auth);
-  const canView = hasPermission(user, ['sales_order:view', 'sales_order:create']);
-  const canApprove = hasPermission(user, 'sales_order:approve');
-
   const [tab, setTab] = useState('entry');
-  const [customers, setCustomers] = useState([]);
-  const [catalog, setCatalog] = useState([]);
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  const [customerId, setCustomerId] = useState('');
+  const [mobile, setMobile] = useState(false);
+  const [mobileTab, setMobileTab] = useState('products');
+  const [customerId, setCustomerId] = useState('RET-8842');
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
+  const [cartSearch, setCartSearch] = useState('');
   const [cart, setCart] = useState([]);
-
-  const [dispatchNow, setDispatchNow] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const [orders, setOrders] = useState([]);
+  const [route, setRoute] = useState(routeSeed);
+  const [modal, setModal] = useState(false);
+  const [lines, setLines] = useState([{ key: 1, sku: 'SKU-1048', pack: 'carton', quantity: 2 }]);
+  const [payment, setPayment] = useState('On-Account (Net 30 Invoiced)');
+  const [slot, setSlot] = useState('Same-Day Van Dispatch (Today)');
+  const [po, setPo] = useState('PO-2026-40344');
+  const [notes, setNotes] = useState('');
   const [notice, setNotice] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-
-  // Quick Add Customer Modal
-  const [showCustomerModal, setShowCustomerModal] = useState(false);
-  const [newCustomer, setNewCustomer] = useState({
-    customer_name: '',
-    customer_type: 'Retailer',
-    contact_person: '',
-    phone: '',
-    address: '',
-  });
-
-  async function loadAllData() {
-    setLoading(true);
-    setErrorMsg('');
-    try {
-      const [custRes, invRes, ordRes] = await Promise.all([
-        apiClient.get('/api/v1/sales/customers'),
-        apiClient.get('/api/v1/inventory'),
-        apiClient.get('/api/v1/sales/orders'),
-      ]);
-      const custList = custRes.data || [];
-      setCustomers(custList);
-      if (custList.length > 0 && !customerId) {
-        setCustomerId(String(custList[0].customer_id));
-      }
-      setCatalog(invRes.data || []);
-      setOrders(ordRes.data || []);
-    } catch (err) {
-      setErrorMsg(err.response?.data?.detail || 'Failed to load POS catalog & orders.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (canView) loadAllData();
-  }, [canView]);
-
-  const customer = useMemo(
-    () => customers.find((c) => String(c.customer_id) === String(customerId)) || customers[0] || null,
-    [customers, customerId]
-  );
-
-  const categories = useMemo(
-    () => ['All', ...new Set(catalog.map((p) => p.category_name).filter(Boolean))],
-    [catalog]
-  );
-
-  const filteredCatalog = useMemo(
-    () =>
-      catalog.filter((p) => {
-        const matchCat = category === 'All' || p.category_name === category;
-        const q = search.toLowerCase().trim();
-        const matchSearch =
-          !q ||
-          `${p.product_name} ${p.sku} ${p.category_name}`.toLowerCase().includes(q);
-        return matchCat && matchSearch;
-      }),
-    [catalog, category, search]
-  );
-
-  const cartTotal = cart.reduce(
-    (sum, item) => sum + Number(item.selling_price || 0) * Number(item.qty || 0),
-    0
-  );
-
-  if (!canView) return null;
-
-  const addToCart = (product) => {
-    if (Number(product.quantity_on_hand) <= 0) {
-      setErrorMsg(`${product.product_name} is currently out of stock.`);
-      return;
-    }
-    setErrorMsg('');
-    setCart((prev) => {
-      const existing = prev.find((i) => i.product_id === product.product_id);
-      if (existing) {
-        const nextQty = Math.min(Number(product.quantity_on_hand), existing.qty + 1);
-        return prev.map((i) =>
-          i.product_id === product.product_id ? { ...i, qty: nextQty } : i
-        );
-      }
-      return [...prev, { ...product, qty: 1 }];
-    });
+  const [nextKey, setNextKey] = useState(2);
+  const customer = initialCustomers.find(c => c.id === customerId) || initialCustomers[0];
+  const filtered = useMemo(() => catalog.filter(p => (category === 'All' || p.category === category) && `${p.name} ${p.sku} ${p.upc}`.toLowerCase().includes(search.toLowerCase())), [category, search]);
+  const gross = lines.reduce((sum, line) => { const p = catalog.find(x => x.sku === line.sku); return sum + (p ? p.price * line.quantity * (line.pack === 'carton' ? p.carton : 1) : 0); }, 0);
+  const discount = gross > 500 ? gross * .05 : 0;
+  const tax = (gross - discount) * .065;
+  const net = gross - discount + tax;
+  const cartGross = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const categories = ['All', ...new Set(catalog.map(p => p.category))];
+  const addCart = (product) => { setCart(prev => { const found = prev.find(p => p.sku === product.sku); if (found) return prev.map(p => p.sku === product.sku ? { ...p, qty: Math.min(p.stock, p.qty + 1) } : p); return [...prev, { ...product, qty: 1 }]; }); setNotice(''); };
+  const changeCartQty = (sku, qty) => setCart(prev => prev.map(p => p.sku === sku ? { ...p, qty: Math.max(1, Math.min(p.stock, qty)) } : p));
+  const openModal = (fromCart = false) => { if (fromCart && cart.length) { setLines(cart.map((item, index) => ({ key: index + 1, sku: item.sku, pack: 'single', quantity: item.qty }))); setNextKey(cart.length + 1); } else { setLines([{ key: 1, sku: 'SKU-1048', pack: 'carton', quantity: 2 }]); setNextKey(2); } setNotice(''); setModal(true); };
+  const useTemplate = (name) => { const ids = name === 'Top Fast-Movers' ? ['SKU-1048', 'SKU-2204', 'SKU-3302'] : name === 'Master Carton Pack' ? ['SKU-1048', 'SKU-6625'] : ['SKU-1048', 'SKU-6625', 'SKU-5521']; setLines(ids.map((sku, i) => ({ key: i + 1, sku, pack: name === 'Master Carton Pack' ? 'carton' : 'single', quantity: 1 }))); setNextKey(ids.length + 1); };
+  const submit = () => {
+    if (!lines.length) { setNotice('Add at least one order line.'); return; }
+    const invalid = lines.some(l => { const p = catalog.find(x => x.sku === l.sku); return !p || l.quantity < 1 || l.quantity * (l.pack === 'carton' ? p.carton : 1) > p.stock; });
+    if (invalid) { setNotice('One or more quantities exceed demo stock availability.'); return; }
+    if (payment.startsWith('On-Account') && net > customer.available) { setNotice(`Order exceeds available demo credit (${money(customer.available)}).`); return; }
+    const order = { id: `POS-${Date.now()}`, customer: customer.name, customerId, items: lines.length, total: net, payment, status: 'Demo Created', po, slot, notes };
+    setOrders(prev => [order, ...prev]); setCart([]); setModal(false); setTab('history'); setMobileTab('cart'); setNotice(`Demo order ${order.id} created locally. No SAP transmission or payment occurred.`);
   };
-
-  const updateCartQty = (productId, nextQty) => {
-    const product = catalog.find((p) => p.product_id === productId);
-    const maxStock = Number(product?.quantity_on_hand || 9999);
-    const safeQty = Math.max(1, Math.min(maxStock, Number(nextQty) || 1));
-    setCart((prev) =>
-      prev.map((item) =>
-        item.product_id === productId ? { ...item, qty: safeQty } : item
-      )
-    );
-  };
-
-  const handleCheckout = async () => {
-    if (!customer) {
-      setErrorMsg('Please select a customer account.');
-      return;
-    }
-    if (cart.length === 0) {
-      setErrorMsg('Add at least one SKU to the cart before placing an order.');
-      return;
-    }
-
-    setSubmitting(true);
-    setErrorMsg('');
-    setNotice('');
-    try {
-      const res = await apiClient.post('/api/v1/sales/orders', {
-        customer_id: customer.customer_id,
-        warehouse_id: activeHub?.id || 1,
-        dispatch_immediately: canApprove && dispatchNow,
-        items: cart.map((item) => ({
-          product_id: item.product_id,
-          ordered_quantity: Number(item.qty),
-          unit_price: Number(item.selling_price),
-        })),
-      });
-      const created = res.data;
-      setCart([]);
-      setNotice(
-        `Sales Order ${created.order_number} created (${created.status})${
-          created.invoice_number ? ` • Invoice: ${created.invoice_number}` : ''
-        }.`
-      );
-      setTab('history');
-      await loadAllData();
-    } catch (err) {
-      setErrorMsg(err.response?.data?.detail || 'Failed to place POS sales order.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleOrderStatus = async (orderId, nextStatus) => {
-    setErrorMsg('');
-    setNotice('');
-    try {
-      const res = await apiClient.patch(`/api/v1/sales/orders/${orderId}/status`, {
-        status: nextStatus,
-      });
-      setNotice(`Order ${res.data.order_number} updated to ${res.data.status}.`);
-      await loadAllData();
-    } catch (err) {
-      setErrorMsg(err.response?.data?.detail || `Failed to update order to ${nextStatus}.`);
-    }
-  };
-
-  const handleCreateCustomer = async (e) => {
-    e.preventDefault();
-    try {
-      const res = await apiClient.post('/api/v1/sales/customers', newCustomer);
-      setCustomers((prev) => [...prev, res.data]);
-      setCustomerId(String(res.data.customer_id));
-      setShowCustomerModal(false);
-      setNewCustomer({
-        customer_name: '',
-        customer_type: 'Retailer',
-        contact_person: '',
-        phone: '',
-        address: '',
-      });
-      setNotice(`Customer "${res.data.customer_name}" added.`);
-    } catch (err) {
-      setErrorMsg(err.response?.data?.detail || 'Failed to add customer.');
-    }
-  };
-
-  const totalDispatchedSales = orders
-    .filter((o) => o.status === 'FULFILLED')
-    .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
-
-  return (
-    <div className="min-h-screen bg-[#f4faf7] px-4 pb-8 pt-[92px] text-[#09251b] sm:px-6 lg:px-7">
-      {/* Top Banner */}
-      <div className="mb-6 rounded-[22px] bg-[#052419] p-6 text-white shadow-lg">
-        <div className="flex flex-wrap items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
-            <div className="rounded-2xl border border-[#00734e] bg-[#005d3f] p-4 text-2xl">▣</div>
-            <div>
-              <p className="text-xs font-extrabold tracking-[.2em] text-emerald-400">
-                HAYLEYS ADVANTIS • LIVE POSTGRESQL POS
-              </p>
-              <h1 className="mt-1 text-2xl font-extrabold">POS Order Entry &amp; Dispatch</h1>
-              <p className="mt-1 text-sm text-emerald-200">
-                Operator: <b>{user?.fullName || 'Authorized User'}</b> &nbsp;•&nbsp; Dispatched
-                Sales: <b>{money(totalDispatchedSales)}</b>
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex gap-1 rounded-2xl border border-[#164534] bg-[#001d15] p-1">
-              <button
-                type="button"
-                onClick={() => setTab('entry')}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-                  tab === 'entry' ? 'bg-[#00643f] text-white' : 'text-[#a2d9c6] hover:bg-[#123c2c]'
-                }`}
-              >
-                🛒 Order Entry
-              </button>
-              <button
-                type="button"
-                onClick={() => setTab('history')}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-                  tab === 'history'
-                    ? 'bg-[#00643f] text-white'
-                    : 'text-[#a2d9c6] hover:bg-[#123c2c]'
-                }`}
-              >
-                ◴ Order Ledger ({orders.length})
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Notifications */}
-      {notice && (
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice('')}>✕</button>
-        </div>
-      )}
-      {errorMsg && (
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-          <span>{errorMsg}</span>
-          <button type="button" onClick={() => setErrorMsg('')}>✕</button>
-        </div>
-      )}
-
-      {tab === 'entry' ? (
-        <div className="grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,1fr)]">
-          <div className="space-y-5">
-            {/* Customer Selection Card */}
-            <section className={panel}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-extrabold text-[#071f16]">
-                    {customer ? customer.customer_name : 'Select Customer Account'}
-                    {customer && (
-                      <span className="ml-2 rounded-lg bg-[#effcf4] px-2 py-0.5 text-xs font-semibold text-[#00643f]">
-                        {customer.customer_type}
-                      </span>
-                    )}
-                  </h2>
-                  <p className="mt-1 text-xs text-[#608776]">
-                    {customer?.address || 'No address recorded'} {customer?.phone ? `• ${customer.phone}` : ''}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    className={`${field} max-w-[240px]`}
-                    value={customerId}
-                    onChange={(e) => setCustomerId(e.target.value)}
-                  >
-                    {customers.map((c) => (
-                      <option key={c.customer_id} value={c.customer_id}>
-                        {c.customer_name} ({c.customer_type})
-                      </option>
-                    ))}
-                  </select>
-                  <Can permission="sales_order:create">
-                    <button
-                      type="button"
-                      className={paleButton}
-                      onClick={() => setShowCustomerModal(true)}
-                    >
-                      + New Customer
-                    </button>
-                  </Can>
-                </div>
-              </div>
-            </section>
-
-            {/* Live Inventory SKU Catalog */}
-            <section className={panel}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-extrabold">Live Warehouse SKU Catalog</h2>
-                  <p className="text-xs text-[#668576]">
-                    Real-time stock synced from Supabase inventory balances
-                  </p>
-                </div>
-                <button type="button" className={paleButton} onClick={loadAllData}>
-                  ⟳ Refresh Stock
-                </button>
-              </div>
-
-              <input
-                className={`${field} mt-4`}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search SKU code, product name, or category..."
-              />
-
-              <div className="my-4 flex gap-2 overflow-x-auto pb-1">
-                {categories.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCategory(c)}
-                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${
-                      category === c
-                        ? 'bg-[#00643f] text-white'
-                        : 'border border-[#c9efda] bg-[#effcf4] text-[#00643f]'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-
-              {loading ? (
-                <p className="py-10 text-center text-sm text-gray-500">Loading catalog...</p>
-              ) : filteredCatalog.length === 0 ? (
-                <p className="py-10 text-center text-sm text-gray-500">
-                  No SKUs available. Register products in the Inventory page first.
-                </p>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {filteredCatalog.map((p) => {
-                    const outOfStock = Number(p.quantity_on_hand) <= 0;
-                    return (
-                      <div key={p.product_id} className="rounded-2xl border border-[#d5e8dd] p-4">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="rounded bg-[#effcf4] px-2 py-0.5 font-mono font-bold text-[#00643f]">
-                            {p.sku}
-                          </span>
-                          <span
-                            className={`rounded px-2 py-0.5 font-semibold ${
-                              outOfStock
-                                ? 'bg-red-50 text-red-700'
-                                : 'bg-[#e4f8ec] text-[#00643f]'
-                            }`}
-                          >
-                            Stock: {p.quantity_on_hand} {p.unit_abbreviation}
-                          </span>
-                        </div>
-                        <h3 className="mt-2.5 text-sm font-extrabold">{p.product_name}</h3>
-                        <p className="mt-0.5 text-xs text-[#6c8c7e]">{p.category_name}</p>
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <span className="text-sm font-bold">{money(p.selling_price)}</span>
-                          <Can permission="sales_order:create">
-                            <button
-                              type="button"
-                              disabled={outOfStock}
-                              className={button}
-                              onClick={() => addToCart(p)}
-                            >
-                              {outOfStock ? 'Out of Stock' : '+ Add'}
-                            </button>
-                          </Can>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
-
-          {/* Order Cart Sidebar */}
-          <section className={`${panel} h-fit`}>
-            <h2 className="border-b border-[#e1eee7] pb-3 text-lg font-extrabold">
-              🛒 Current Order Cart ({cart.length})
-            </h2>
-
-            {cart.length === 0 ? (
-              <div className="py-14 text-center text-sm text-slate-400">
-                Select products from the catalog to build a sales order.
-              </div>
-            ) : (
-              <div className="mt-4 space-y-3">
-                {cart.map((item) => (
-                  <div key={item.product_id} className="rounded-xl border border-[#d5e8dd] p-3">
-                    <div className="flex justify-between gap-2 text-sm font-bold">
-                      <span>{item.product_name}</span>
-                      <button
-                        type="button"
-                        className="text-rose-600"
-                        onClick={() =>
-                          setCart((prev) => prev.filter((x) => x.product_id !== item.product_id))
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <p className="text-[11px] text-gray-500">
-                      {item.sku} • Max: {item.quantity_on_hand}
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          className="h-7 w-7 rounded border border-[#c9efda] bg-[#effcf4] font-bold"
-                          onClick={() => updateCartQty(item.product_id, item.qty - 1)}
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          min="1"
-                          max={item.quantity_on_hand}
-                          value={item.qty}
-                          onChange={(e) => updateCartQty(item.product_id, e.target.value)}
-                          className="w-16 rounded border border-[#c9efda] py-1 text-center text-xs font-bold"
-                        />
-                        <button
-                          type="button"
-                          className="h-7 w-7 rounded border border-[#c9efda] bg-[#effcf4] font-bold"
-                          onClick={() => updateCartQty(item.product_id, item.qty + 1)}
-                        >
-                          +
-                        </button>
-                      </div>
-                      <b className="text-sm text-[#00643f]">
-                        {money(item.qty * Number(item.selling_price))}
-                      </b>
-                    </div>
-                  </div>
-                ))}
-
-                <div className="border-t border-[#e1eee7] pt-3 flex justify-between text-base font-extrabold">
-                  <span>Order Total</span>
-                  <span className="text-[#00643f]">{money(cartTotal)}</span>
-                </div>
-
-                {canApprove && (
-                  <label className="flex items-center gap-2 rounded-xl bg-[#effcf4] p-3 text-xs font-semibold text-[#0d5236] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={dispatchNow}
-                      onChange={(e) => setDispatchNow(e.target.checked)}
-                      className="h-4 w-4 accent-[#00643f]"
-                    />
-                    Dispatch immediately (deduct stock &amp; issue sales invoice)
-                  </label>
-                )}
-
-                <Can permission="sales_order:create">
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={handleCheckout}
-                    className={`${button} w-full`}
-                  >
-                    {submitting
-                      ? 'Submitting Order...'
-                      : canApprove && dispatchNow
-                      ? '✓ Place & Dispatch Order'
-                      : '➤ Submit Order for Approval'}
-                  </button>
-                </Can>
-              </div>
-            )}
-          </section>
-        </div>
-      ) : (
-        /* Order History Ledger */
-        <section className={panel}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-extrabold">Sales Orders &amp; Dispatch Ledger</h2>
-              <p className="text-xs text-[#668576]">
-                All POS and distribution sales orders stored in PostgreSQL
-              </p>
-            </div>
-            <button type="button" className={button} onClick={() => setTab('entry')}>
-              + New POS Order
-            </button>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[850px] text-left text-sm">
-              <thead className="bg-[#effcf4] text-xs uppercase text-[#0d5236]">
-                <tr>
-                  <th className="p-3">Order / Invoice</th>
-                  <th className="p-3">Customer</th>
-                  <th className="p-3">Line Items</th>
-                  <th className="p-3 text-right">Total (Rs.)</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e1eee7]">
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan="6" className="py-10 text-center text-gray-500">
-                      No sales orders created yet.
-                    </td>
-                  </tr>
-                ) : (
-                  orders.map((o) => (
-                    <tr key={o.sales_order_id} className="hover:bg-gray-50">
-                      <td className="p-3">
-                        <div className="font-mono font-bold text-[#00643f]">{o.order_number}</div>
-                        <div className="text-xs text-gray-500">
-                          {o.invoice_number ? `Invoice: ${o.invoice_number}` : `Date: ${String(o.order_date || '').slice(0, 10)}`}
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        <div className="font-bold">{o.customer_name}</div>
-                        <div className="text-xs text-gray-500">{o.customer_type}</div>
-                      </td>
-                      <td className="p-3 text-xs">
-                        {o.items.map((it) => (
-                          <div key={it.sales_order_item_id}>
-                            <b>{it.sku}</b> × {it.ordered_quantity}
-                          </div>
-                        ))}
-                      </td>
-                      <td className="p-3 text-right font-extrabold">{money(o.total_amount)}</td>
-                      <td className="p-3">
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-xs font-bold ${getOrderBadge(
-                            o.status
-                          )}`}
-                        >
-                          {o.status}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right">
-                        <Can permission="sales_order:approve">
-                          <div className="flex justify-end gap-2">
-                            {(o.status === 'SUBMITTED' || o.status === 'APPROVED') && (
-                              <button
-                                type="button"
-                                onClick={() => handleOrderStatus(o.sales_order_id, 'FULFILLED')}
-                                className="rounded-lg bg-[#00643f] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#004e32]"
-                              >
-                                ✓ Dispatch &amp; Invoice
-                              </button>
-                            )}
-                            {o.status === 'SUBMITTED' && (
-                              <button
-                                type="button"
-                                onClick={() => handleOrderStatus(o.sales_order_id, 'REJECTED')}
-                                className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-700"
-                              >
-                                Reject
-                              </button>
-                            )}
-                          </div>
-                        </Can>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      {/* Add Customer Modal */}
-      {showCustomerModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setShowCustomerModal(false);
-          }}
-        >
-          <form
-            onSubmit={handleCreateCustomer}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4"
-          >
-            <h3 className="text-lg font-extrabold text-[#10251d]">Add New Customer Account</h3>
-            <input
-              required
-              placeholder="Customer / Pharmacy / Supermarket Name *"
-              className={field}
-              value={newCustomer.customer_name}
-              onChange={(e) => setNewCustomer({ ...newCustomer, customer_name: e.target.value })}
-            />
-            <select
-              className={field}
-              value={newCustomer.customer_type}
-              onChange={(e) => setNewCustomer({ ...newCustomer, customer_type: e.target.value })}
-            >
-              <option value="Retailer">Retailer</option>
-              <option value="Supermarket">Supermarket</option>
-              <option value="Pharmacy">Pharmacy</option>
-              <option value="Distributor">Distributor</option>
-              <option value="Clinic">Clinic</option>
-            </select>
-            <input
-              placeholder="Contact Person"
-              className={field}
-              value={newCustomer.contact_person}
-              onChange={(e) => setNewCustomer({ ...newCustomer, contact_person: e.target.value })}
-            />
-            <input
-              placeholder="Phone Number"
-              className={field}
-              value={newCustomer.phone}
-              onChange={(e) => setNewCustomer({ ...newCustomer, phone: e.target.value })}
-            />
-            <input
-              placeholder="Delivery Address"
-              className={field}
-              value={newCustomer.address}
-              onChange={(e) => setNewCustomer({ ...newCustomer, address: e.target.value })}
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" className={paleButton} onClick={() => setShowCustomerModal(false)}>
-                Cancel
-              </button>
-              <button type="submit" className={button}>
-                Save Customer
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-    </div>
-  );
+  const tabs = [{ id: 'entry', title: '🛒 Order Entry' }, { id: 'route', title: '♧ Route 12 (8 Stops)' }, { id: 'history', title: '◴ Order History' }];
+  const tabButtons = <div className="flex flex-wrap gap-1 rounded-2xl border border-[#164534] bg-[#001d15] p-1">{tabs.map(t => <button type="button" key={t.id} onClick={() => setTab(t.id)} className={`rounded-xl px-3 py-2.5 text-sm font-semibold ${tab === t.id ? 'bg-[#00643f] text-white' : 'text-[#a2d9c6] hover:bg-[#123c2c]'}`}>{t.title}</button>)}</div>;
+  const customerCard = <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><div className="flex gap-3"><div className="rounded-2xl bg-[#eafbf1] p-3 text-xl">▣</div><div><h2 className="text-xl font-extrabold text-[#071f16]">{customer.name} <span className="rounded-lg bg-[#effcf4] px-2 py-1 text-xs font-medium text-[#00643f]">#{customer.id}</span></h2><p className="mt-1 max-w-sm text-sm text-[#608776]">{customer.address}</p></div></div><label className="flex items-center gap-2 text-xs font-bold text-[#648274]">SWITCH ACCOUNT: <select className={`${field} max-w-[230px]`} value={customerId} onChange={e => setCustomerId(e.target.value)}>{initialCustomers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div><div className="my-4 border-t border-[#e1eee7]"/><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Credit Limit', money(customer.credit)], ['Available Credit', money(customer.available)], ['Payment Terms', customer.terms], ['Route Sequence', `Stop ${customer.stop} of 8`]].map(([label, value], i) => <div key={label} className={`rounded-2xl border border-[#d4eadd] p-3 ${i % 2 ? 'bg-[#effcf4]' : 'bg-[#f5f9f6]'}`}><p className="text-xs text-[#56806f]">{label}</p><p className="mt-1 break-words text-sm font-extrabold text-[#09291c]">{value}</p></div>)}</div><div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#e1eee7] pt-4 text-xs"><span className="font-semibold">Route 12 – North Sector</span><span className="text-[#56806f]">3/8 Visited (37.5%)</span><span>Today's Route Sales: <b>{money(18420)}</b></span></div></section>;
+  const cartCard = <section className={panel}><h2 className="border-b border-[#e1eee7] pb-4 text-xl font-extrabold">♧ Current Order Cart</h2><input className={`${field} mt-4`} placeholder="Search item to quickly add to cart..." aria-label="Quick add to cart" value={cartSearch} onChange={e => setCartSearch(e.target.value)}/>{cartSearch && <div className="mt-2 max-h-44 overflow-auto rounded-xl border border-[#d5e8dd]">{catalog.filter(p => `${p.name} ${p.sku}`.toLowerCase().includes(cartSearch.toLowerCase())).map(p => <button type="button" key={p.sku} className="block w-full border-b p-2 text-left text-xs hover:bg-[#effcf4]" onClick={() => { addCart(p); setCartSearch(''); }}>+ {p.name} ({money(p.price)})</button>)}</div>}{!cart.length ? <div className="py-16 text-center"><div className="mx-auto mb-3 w-fit rounded-full bg-slate-100 p-5 text-3xl text-slate-400">🛒</div><p className="font-bold text-slate-600">Order Cart is Empty</p><p className="mt-2 text-sm text-slate-400">Select items from the SKU catalog, or enter an order directly.</p></div> : <div className="mt-4 space-y-3">{cart.map(p => <div key={p.sku} className="rounded-xl border border-[#d5e8dd] p-3"><div className="flex justify-between gap-2 text-sm font-semibold"><span>{p.name}</span><button type="button" aria-label={`Remove ${p.name}`} onClick={() => setCart(old => old.filter(x => x.sku !== p.sku))} className="text-rose-600">✕</button></div><div className="mt-2 flex items-center justify-between"><div className="flex gap-3"><button type="button" onClick={() => changeCartQty(p.sku, p.qty - 1)}>−</button><b>{p.qty}</b><button type="button" onClick={() => changeCartQty(p.sku, p.qty + 1)}>+</button></div><b className="text-sm">{money(p.qty * p.price)}</b></div></div>)}<div className="flex justify-between border-t pt-3 font-bold"><span>Subtotal</span><span>{money(cartGross)}</span></div></div>}<button type="button" className={`${button} mt-4 w-full`} onClick={() => openModal(cart.length > 0)}>🛒 + Place Order with Direct Form</button></section>;
+  const catalogCard = <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-extrabold">SKU Catalog & Replenishment</h2><p className="text-sm text-[#668576]">Van inventory & central hub stock available for demo booking</p></div><div className="flex gap-2"><button type="button" className={button} onClick={() => openModal(false)}>+ Direct Order Form</button><button type="button" className={paleButton} onClick={() => { setSearch('UPC-'); setCategory('All'); }}>⌗ Scan UPC Barcode</button></div></div><input className={`${field} mt-5`} value={search} onChange={e => setSearch(e.target.value)} placeholder="⌕ Search SKU code, product name or UPC..." aria-label="Search SKU catalog"/><div className="my-4 flex gap-2 overflow-x-auto pb-1">{categories.map(c => <button type="button" key={c} onClick={() => setCategory(c)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${category === c ? 'bg-[#00643f] text-white' : 'border border-[#c9efda] bg-[#effcf4] text-[#00643f]'}`}>{c}</button>)}</div><div className="grid gap-3 sm:grid-cols-2">{filtered.map(p => <div key={p.sku} className="rounded-2xl border border-[#d5e8dd] p-4"><div className="flex flex-wrap justify-between gap-2 text-[11px]"><span className="rounded bg-[#effcf4] px-2 py-1 font-bold text-[#00643f]">{p.sku}</span><span className="text-[#6c8c7e]">{p.upc}</span><span className="rounded bg-[#e4f8ec] px-2 py-1 font-semibold">Hub: {p.stock}</span></div><h3 className="mt-3 text-sm font-extrabold">{p.name}</h3><p className="mt-1 text-xs text-[#6c8c7e]">{p.category}</p><div className="mt-4 flex items-center justify-between gap-2"><span className="text-sm font-bold">{money(p.price)} / unit</span><button type="button" className={button} onClick={() => addCart(p)}>+ Add to Cart</button></div></div>)}</div>{!filtered.length && <p className="py-8 text-center text-sm text-slate-500">No products match your search.</p>}</section>;
+  const entryView = <div className="grid gap-5 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]"><div className="space-y-5">{customerCard}{catalogCard}</div>{cartCard}</div>;
+  const routeView = <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e1eee7] pb-5"><div><h2 className="text-xl font-extrabold">🚚 Route 12 – North Sector Daily Itinerary</h2><p className="mt-1 text-sm text-[#71879e]">Field Agent: Marcus Vance (FA-40) • Van #VN-402 • Departure: 08:00 AM</p><p className="text-sm text-[#71879e]">Central Hub</p></div><div className="text-right text-sm"><p className="text-[#71879e]">Daily Quota Target</p><b>{money(18420)} / {money(25000)}</b><div className="mt-2 h-2 w-44 overflow-hidden rounded-full bg-[#d5e8dd]"><div className="h-full rounded-full bg-[#00643f]" style={{ width: '73.68%' }}/></div></div></div><div className="mt-5 space-y-3">{route.map((stop, index) => { const c = initialCustomers.find(x => x.id === stop.customerId); return <div key={stop.customerId} className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 ${stop.status === 'Current Stop' ? 'border-[#00643f] bg-[#effcf4]' : 'border-[#dde7ed] bg-[#fbfcfd]'}`}><span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-extrabold ${stop.status === 'Fulfilled Order' ? 'bg-[#e5f6ee] text-[#00643f]' : stop.status === 'Current Stop' ? 'bg-[#00643f] text-white' : 'bg-slate-100 text-slate-600'}`}>{stop.status === 'Fulfilled Order' ? '✓' : index + 1}</span><div className="min-w-[200px] flex-1"><h3 className="font-extrabold">{c.name} <span className="ml-2 text-xs font-normal text-[#658575]">#{c.id}</span></h3><p className="text-sm text-[#648879]">{c.address}</p><p className="mt-1 text-xs text-[#648879]">ETA: {stop.eta} • Leg: {stop.leg}</p></div><div className="text-right text-xs text-[#648879]">{stop.status}{stop.sales > 0 && <p className="mt-1 font-bold text-[#00643f]">{money(stop.sales)}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" className={button} onClick={() => { setCustomerId(c.id); openModal(false); }}>🛒 + Place Order</button>{stop.status !== 'Fulfilled Order' && <button type="button" className={paleButton} onClick={() => setRoute(old => old.map(s => s.customerId === stop.customerId ? { ...s, status: 'Checked In' } : s))}>{stop.status === 'Checked In' ? '✓ Checked In' : stop.status === 'Current Stop' ? 'Enter Order' : '⌖ Check-In'}</button>}</div></div>; })}</div></section>;
+  const historyView = <section className={panel}><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e1eee7] pb-5"><div><h2 className="text-xl font-extrabold">Field Orders Ledger (SAP S/4HANA)</h2><p className="text-sm text-[#71879e]">Local demo transactions — SAP synchronization not connected</p></div><div className="flex gap-2"><button type="button" className={button} onClick={() => openModal(false)}>⊕ + Place New Order</button><button type="button" className={paleButton} onClick={() => setNotice('Demo only: no SAP ERP connection is configured.')}>⟳ Sync All to ERP</button></div></div><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[700px] text-left text-sm"><thead className="bg-[#f5f9fb] text-[#3c5268]"><tr>{['Order & SAP Document', 'Client Account', 'Items', 'Payment Terms', 'Invoiced Total', 'Status', 'Actions'].map(h => <th key={h} className="p-3">{h}</th>)}</tr></thead><tbody>{orders.map(o => <tr key={o.id} className="border-b border-[#e1eee7]"><td className="p-3 font-semibold">{o.id}<div className="text-xs text-[#71879e]">Not transmitted</div></td><td className="p-3">{o.customer}</td><td className="p-3">{o.items}</td><td className="p-3">{o.payment}</td><td className="p-3 font-bold">{money(o.total)}</td><td className="p-3"><span className="rounded-full bg-amber-100 px-2 py-1 text-xs font-bold text-amber-800">{o.status}</span></td><td className="p-3"><button type="button" className={paleButton} onClick={() => setNotice(`${o.id}: Demo order for ${o.customer}, ${money(o.total)}. No SAP document exists.`)}>Details</button></td></tr>)}</tbody></table>{!orders.length && <div className="py-14 text-center text-sm text-[#71879e]">No demo orders yet. Use “Place New Order” to create one.</div>}</div></section>;
+  const pdaView = <div className="mx-auto max-w-[600px] rounded-[55px] border-[6px] border-[#34465e] bg-[#02091e] p-4 text-white shadow-2xl"><div className="mx-auto mb-4 h-5 w-32 rounded-full bg-[#1d2b46]"/><div className="flex justify-between px-4 pb-4 text-xs font-bold"><span>⌗ SP-RUGGED 40</span><span className="text-emerald-400">5G ●●● 98%</span></div><div className="rounded-3xl bg-[#062a1e] p-4"><div className="flex items-center justify-between gap-2"><div><p className="text-xs font-extrabold text-emerald-400">HAYLEYS DSD • DEMO</p><p className="text-xs text-emerald-100">Marcus Vance (FA-40) • Hub A</p></div><button type="button" className={paleButton} onClick={() => { setMobileTab('products'); setSearch('UPC-'); }}>⌗ Scan</button></div><button type="button" className={`${button} mt-4 w-full`} onClick={() => openModal(false)}>⊕ + Place New Order (Direct Entry)</button><div className="mt-3">{tabButtons}</div></div><div className="my-4 grid grid-cols-2 gap-2 rounded-2xl bg-white p-1 text-[#00643f]"><button type="button" className={`rounded-xl p-3 text-sm font-bold ${mobileTab === 'products' ? 'bg-[#00643f] text-white' : ''}`} onClick={() => setMobileTab('products')}>▣ Products ({catalog.length})</button><button type="button" className={`rounded-xl p-3 text-sm font-bold ${mobileTab === 'cart' ? 'bg-[#00643f] text-white' : ''}`} onClick={() => setMobileTab('cart')}>♧ Cart ({cart.length})</button></div><div className="max-h-[650px] overflow-y-auto text-[#0a3022]">{tab === 'route' ? routeView : tab === 'history' ? historyView : mobileTab === 'products' ? <div className="space-y-4">{customerCard}{catalogCard}</div> : cartCard}</div></div>;
+  return <div className="min-h-screen bg-[#f4faf7] p-4 text-[#09251b] sm:p-6 lg:p-7">
+    {!mobile ? <><div className="mb-6 rounded-[22px] bg-[#052419] p-6 text-white shadow-lg"><div className="flex flex-wrap items-center justify-between gap-6"><div className="flex items-center gap-4"><div className="rounded-2xl border border-[#00734e] bg-[#005d3f] p-4 text-2xl">▣</div><div><p className="text-xs font-extrabold tracking-[.2em] text-emerald-400">HAYLEYS ADVANTIS</p><h1 className="mt-2 text-2xl font-extrabold">POS ORDER ENTRY</h1><span className="mt-2 inline-block rounded-full border border-[#067b56] bg-[#004a34] px-3 py-1 text-xs font-bold text-emerald-300">● SAP LIVE <span className="font-normal opacity-70">(reference UI only — demo)</span></span><p className="mt-2 text-sm text-emerald-200">Agent: <b>Marcus Vance (FA-40)</b> &nbsp; • &nbsp; Hub: <b>Hayleys Advantis Hub A</b></p></div></div><div className="space-y-3"><button type="button" className={button} onClick={() => openModal(false)}>⊕ + Place New Order</button>{tabButtons}<button type="button" className="rounded-xl border border-[#174c39] px-4 py-2 text-sm text-emerald-200" onClick={() => setMobile(true)}>▯ Handheld PDA View</button></div></div></div>{tab === 'entry' ? entryView : tab === 'route' ? routeView : historyView}</> : <><div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[22px] bg-[#052419] p-5 text-emerald-200"><div><b className="text-xs tracking-widest text-emerald-400">HAYLEYS ADVANTIS DSD</b><p className="text-sm">Simulated field sales handheld terminal (SP-RUGGED 40)</p></div><button type="button" className={paleButton} onClick={() => setMobile(false)}>▣ Switch to Widescreen</button></div>{pdaView}</>}
+    {notice && <div role="status" className="mt-5 flex items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><span>{notice}</span><button type="button" onClick={() => setNotice('')}>✕</button></div>}
+    {modal && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-3 sm:p-6" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setModal(false); }}><div role="dialog" aria-modal="true" aria-labelledby="pos-modal-title" className="flex max-h-[94vh] w-full max-w-[980px] flex-col overflow-hidden rounded-[24px] bg-white shadow-2xl"><div className="flex shrink-0 items-center justify-between gap-3 bg-[#052419] p-5 text-white"><div><div className="flex flex-wrap items-center gap-2"><h2 id="pos-modal-title" className="text-xl font-extrabold">🛒 Place New POS Order</h2><span className="rounded-full border border-[#076647] px-2 py-1 text-[11px] font-bold text-emerald-400">HAYLEYS DIRECT ENTRY • DEMO</span></div><p className="mt-1 text-sm text-emerald-200">Create a local sample order. SAP transmission is not enabled.</p></div><button type="button" aria-label="Close order form" onClick={() => setModal(false)} className="text-xl text-emerald-300">✕</button></div><div className="min-h-0 overflow-y-auto p-4 sm:p-6"><div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-[#c9efda] bg-[#effcf4] p-4 text-sm"><b className="mr-1 text-[#00643f]">ϟ Quick Order Templates:</b>{['Top Fast-Movers', 'Master Carton Pack', 'Pharmaceuticals Bundle'].map(n => <button type="button" key={n} className="rounded-lg border border-[#c9efda] bg-white px-3 py-2 text-xs font-bold text-[#00643f]" onClick={() => useTemplate(n)}>{n}</button>)}</div><div className="mb-5 grid gap-4 rounded-2xl border border-[#d5e8dd] bg-[#f6fbf8] p-4 md:grid-cols-[1fr_260px]"><div><label htmlFor="pos-customer" className="mb-2 block text-xs font-extrabold">SELECT CUSTOMER ACCOUNT</label><select id="pos-customer" className={field} value={customerId} onChange={e => setCustomerId(e.target.value)}>{initialCustomers.map(c => <option key={c.id} value={c.id}>{c.name} (#{c.id}) — Avail Credit: {money(c.available)}</option>)}</select><p className="mt-2 text-xs text-[#648879]">Sector: Route 12 – North Sector • Stop {customer.stop} of 8</p></div><div className="rounded-xl border border-[#d5e8dd] bg-white p-3 text-sm"><p className="text-[#648879]">Credit Health</p><div className="mt-1 flex justify-between"><span>Available:</span><b className="text-[#00643f]">{money(customer.available)}</b></div><div className="mt-1 flex justify-between"><span>After Order:</span><b className="text-[#00643f]">{money(customer.available - net)}</b></div></div></div><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-extrabold">▣ ORDER LINE ITEMS ({lines.length})</h3><p className="text-xs text-[#648879]">Choose products, packaging and quantities</p></div><div className="flex flex-wrap gap-2"><button type="button" className={paleButton} onClick={() => { const term = window.prompt('Enter a SKU or product name'); if (term === null) return; const p = catalog.find(p => `${p.sku} ${p.name}`.toLowerCase().includes(term.toLowerCase())); if (!p) { setNotice('No matching demo SKU found.'); return; } setLines(old => [...old, { key: nextKey, sku: p.sku, pack: 'single', quantity: 1 }]); setNextKey(k => k + 1); }}>⌕ Search & Add Item</button><button type="button" className={button} onClick={() => { setLines(old => [...old, { key: nextKey, sku: catalog[0].sku, pack: 'single', quantity: 1 }]); setNextKey(k => k + 1); }}>⊕ + Add Item Line</button></div></div><div className="overflow-hidden rounded-2xl border border-[#d5e8dd]"><div className="hidden grid-cols-[minmax(180px,2fr)_minmax(140px,1.4fr)_100px_110px_32px] gap-3 bg-[#effcf4] p-3 text-xs font-extrabold lg:grid"><span>SKU / Product</span><span>Unit / Packaging</span><span>Quantity</span><span>Line Total</span><span/></div>{lines.map(line => <LineEditor key={line.key} line={line} onChange={updated => setLines(old => old.map(l => l.key === updated.key ? updated : l))} onRemove={() => setLines(old => old.filter(l => l.key !== line.key))}/>)}</div><div className="my-5 grid gap-3 sm:grid-cols-3"><label className="text-xs font-bold">Payment Terms<select className={`${field} mt-2`} value={payment} onChange={e => setPayment(e.target.value)}><option>On-Account (Net 30 Invoiced)</option><option>Cash on Delivery</option><option>Card on Delivery</option><option>Bank Transfer</option></select></label><label className="text-xs font-bold">Fulfillment Slot<select className={`${field} mt-2`} value={slot} onChange={e => setSlot(e.target.value)}><option>Same-Day Van Dispatch (Today)</option><option>Next-Day Dispatch</option><option>Customer Pickup</option></select></label><label className="text-xs font-bold">Customer PO / Auth Code<input className={`${field} mt-2`} value={po} onChange={e => setPo(e.target.value)}/></label></div><label className="text-xs font-bold">Delivery Dock Notes (Optional)<input className={`${field} mt-2`} value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. Deliver to Receiving Dock B"/></label><div className="mt-5 space-y-2 rounded-2xl border border-[#c9efda] bg-[#effcf4] p-5 text-sm"><div className="flex justify-between gap-3"><span>Gross Line Total ({lines.length} lines):</span><b>{money(gross)}</b></div><div className="flex justify-between gap-3 text-[#00885e]"><span>Field Volume Discount (5% on orders &gt; Rs. 500):</span><b>−{money(discount)}</b></div><div className="flex justify-between gap-3"><span>Estimated Sales Tax (6.5%):</span><b>+{money(tax)}</b></div><div className="flex justify-between gap-3 border-t border-[#d5e8dd] pt-3 text-lg font-extrabold"><span>Net Invoiced Total:</span><span className="text-[#00643f]">{money(net)}</span></div></div></div><div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[#d5e8dd] bg-white p-4 sm:px-6"><button type="button" onClick={() => setModal(false)} className="px-3 py-2 text-sm font-semibold text-[#648879]">Cancel</button><button type="button" className={button} onClick={submit}>➤ Place Order (Demo — No SAP Transmission)</button></div></div></div>}
+  </div>;
 }
