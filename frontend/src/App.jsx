@@ -2,21 +2,14 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 
 import Header from './components/Header.jsx';
 import NavBar from './components/NavBar.jsx';
+
 import Login from './pages/login.jsx';
-import SignUp from './pages/SignUp.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Inventory from './pages/Inventory.jsx';
 import AiForecast from './pages/AiForecast.jsx';
 import Returns from './pages/Returns.jsx';
-import PurchaseOrder from './pages/PurchaseOrder.jsx';
 import POSOrderEntry from './pages/POSOrderEntry.jsx';
 import UserRoles from './pages/UserROles.jsx';
-import Settings from './pages/Settings.jsx';
-import { isAuthenticated } from './auth.js';
-
-function ProtectedRoute({ children }) {
-  return isAuthenticated() ? children : <Navigate to="/login" replace />;
-}
 
 function AppLayout({ children }) {
   return (
@@ -38,6 +31,7 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<SignUp />} />
 
+      {/* Dashboard page */}
       <Route
         path="/dashboard"
         element={
@@ -49,6 +43,7 @@ function App() {
         }
       />
 
+      {/* Inventory page */}
       <Route
         path="/inventory"
         element={
@@ -82,6 +77,7 @@ function App() {
         }
       />
 
+      {/* Returns and RMA tickets page */}
       <Route
         path="/returns"
         element={
@@ -126,6 +122,27 @@ function App() {
         }
       />
 
+      {/* POS Order Entry page */}
+      <Route
+        path="/pos-order-entry"
+        element={
+          <AppLayout>
+            <POSOrderEntry />
+          </AppLayout>
+        }
+      />
+
+      {/* User Roles page */}
+      <Route
+        path="/user-roles"
+        element={
+          <AppLayout>
+            <UserRoles />
+          </AppLayout>
+        }
+      />
+
+      {/* Redirect unknown URLs to the login page. */}
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
