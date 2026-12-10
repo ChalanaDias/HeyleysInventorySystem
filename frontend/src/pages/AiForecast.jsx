@@ -225,7 +225,7 @@ export default function AiForecast() {
   // ==========================================
 
   return (
-    <div className="forecast-page-content p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
 
       {/* API Error Message */}
       {error && (
@@ -338,7 +338,7 @@ export default function AiForecast() {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 text-xs">
 
           {/* Product Selector */}
           <div>
